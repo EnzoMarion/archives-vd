@@ -22,7 +22,7 @@ function prepareSuggestions(detections, profile) {
     }));
 }
 
-export default function ProfileCapture({ ref, progress, onApply, saving }) {
+export default function ProfileCapture({ ref, progress, onApply, saving, sharingNotice }) {
     const [files, setFiles] = useState([]);
     const [detections, setDetections] = useState({});
     const [suggestions, setSuggestions] = useState({});
@@ -140,12 +140,14 @@ export default function ProfileCapture({ ref, progress, onApply, saving }) {
                     </div>;
                 })}
             </div>
-            <button type="button" disabled={!Object.keys(changes).length} className="lh-primary mt-4" onClick={async () => {
+            {sharingNotice && <p id="capture-sharing-notice" className="mt-4 text-sm text-muted">{sharingNotice}</p>}
+            <button type="button" disabled={!Object.keys(changes).length} className="lh-primary mt-3"
+                aria-describedby={sharingNotice ? 'capture-sharing-notice' : undefined} onClick={async () => {
                 if (await onApply(changes)) {
                     clear();
                     setStatus('Profil mis à jour.');
                 }
-            }}><Check size={17} />{saving ? 'Enregistrement…' : 'Mettre à jour mon profil'}</button>
+            }}><Check size={17} />{saving ? 'Enregistrement…' : sharingNotice ? 'Enregistrer et partager avec l’admin' : 'Mettre à jour mon profil'}</button>
         </fieldset>}
     </section>;
 }

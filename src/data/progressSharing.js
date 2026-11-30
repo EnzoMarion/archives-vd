@@ -20,28 +20,20 @@ function sharedFields(progress) {
     }));
 }
 
-export function updatePlayerProgress(db, appId, uid, changes) {
+export function updatePlayerProgress(db, appId, uid, changes, { shareOnSave = false } = {}) {
     const profileRef = playerProgressRef(db, appId, uid);
     const shareRef = sharedProgressRef(db, appId, uid);
     return runTransaction(db, async (transaction) => {
         const [profile, share] = await Promise.all([transaction.get(profileRef), transaction.get(shareRef)]);
         const updatedAt = serverTimestamp();
         transaction.set(profileRef, { ...changes, updatedAt }, { merge: true });
-        if (share.exists()) {
-            transaction.set(shareRef, { ...sharedFields({ ...profile.data(), ...changes }), updatedAt });
+        if (!shareOnSave && !share.exists()) return false;
+        const fields = sharedFields({ ...profile.data(), ...changes });
+        if (Object.values(fields).some(Boolean)) {
+            transaction.set(shareRef, { ...fields, updatedAt });
+            return true;
         }
-        return share.exists();
-    });
-}
-
-export function enableProgressSharing(db, appId, uid) {
-    const profileRef = playerProgressRef(db, appId, uid);
-    const shareRef = sharedProgressRef(db, appId, uid);
-    return runTransaction(db, async (transaction) => {
-        const profile = await transaction.get(profileRef);
-        const fields = sharedFields(profile.data() ?? {});
-        if (!Object.values(fields).some(Boolean)) return false;
-        transaction.set(shareRef, { ...fields, updatedAt: serverTimestamp() });
-        return true;
+        if (share.exists()) transaction.delete(shareRef);
+        return false;
     });
 }
