@@ -8,6 +8,7 @@ import {
 import { BookOpen, Bot, ChevronDown, CircleHelp, ImagePlus, LockKeyhole, Plus, Save, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
 import { compareGuideSources, DISCORD_SOURCES, guideSource, matchesPromotion, rankGuides } from './data/coachGuides.js';
 import { inventoryFields, profileLabels } from './data/profileCapture.js';
+import { enableProgressSharing, playerProgressRef, progressFields, sharedProgressRef, updatePlayerProgress } from './data/progressSharing.js';
 import ProfileCapture from './components/ProfileCapture.jsx';
 
 // App.jsx n’est pas forcément exécuté avant ce module : initialise/récupère
@@ -29,9 +30,7 @@ const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || '').trim().toLowerCase(
 const categories = ['Promotions / étapes', 'Diamants', 'Émeraudes', 'Équipement', 'Compétences', 'Esprits', 'Âmes', 'Armes', 'Événements'];
 const serverOptions = DISCORD_SOURCES.map(({ name }) => name);
 
-const blankProgress = {
-    gameName: '', promotion: '', stage: '', diamonds: '', emeralds: '', equipment: '', skills: '', spirits: '', souls: '', updatedAt: null,
-};
+const blankProgress = Object.fromEntries(progressFields.map((field) => [field, '']));
 
 function SourceBadge({ type }) {
     const labels = { official: 'Officiel du jeu', community: 'Guide communautaire', opinion: 'Avis individuel' };
@@ -117,20 +116,29 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
     const [question, setQuestion] = useState('');
     const [draft, setDraft] = useState({});
     const [loadedProfile, setLoadedProfile] = useState(null);
+    const [sharing, setSharing] = useState(null);
     const [busy, setBusy] = useState(false);
     const coachCapture = useRef(null);
     const coachCaptureDetails = useRef(null);
     const uid = user?.uid;
+    const sharingEnabled = sharing?.enabled === true && sharing.uid === uid;
 
     useEffect(() => {
         setDraft({});
         setLoadedProfile(null);
         if (!uid) { setProgress(blankProgress); return undefined; }
-        return onSnapshot(doc(db, 'artifacts', appId, 'private', 'players', uid, 'data', 'progress', 'current'), (snapshot) => {
+        return onSnapshot(playerProgressRef(db, appId, uid), (snapshot) => {
             setProgress({ ...blankProgress, ...(snapshot.exists() ? snapshot.data() : {}) });
             setLoadedProfile(uid);
         }, () => setMessage('Impossible de charger ton profil. Réessaie en actualisant la page.'));
     }, [uid]);
+
+    useEffect(() => {
+        if (!uid || isAdmin) return undefined;
+        return onSnapshot(sharedProgressRef(db, appId, uid), (snapshot) => {
+            if (!snapshot.metadata.hasPendingWrites) setSharing({ uid, enabled: snapshot.exists() });
+        }, () => setSharing({ uid, unavailable: true }));
+    }, [uid, isAdmin]);
 
     useEffect(() => {
         if (!user) { setDiscordClaims(null); return; }
@@ -183,7 +191,10 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
     const deleteAccount = async () => {
         if (!window.confirm('Supprimer définitivement ta progression et ton compte de connexion ?')) return;
         try {
-            await deleteDoc(doc(db, 'artifacts', appId, 'private', 'players', uid, 'data', 'progress', 'current'));
+            const batch = writeBatch(db);
+            batch.delete(playerProgressRef(db, appId, uid));
+            batch.delete(sharedProgressRef(db, appId, uid));
+            await batch.commit();
             await deleteUser(auth.currentUser);
             setMessage('Compte et progression supprimés.');
         } catch { setMessage('Suppression impossible ici. Contacte l’administrateur pour terminer la demande.'); }
@@ -196,14 +207,35 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         }
         setBusy(true); setMessage('');
         try {
-            await setDoc(doc(db, 'artifacts', appId, 'private', 'players', uid, 'data', 'progress', 'current'), { ...changes, updatedAt: serverTimestamp() }, { merge: true });
-            setProgress((previous) => ({ ...previous, ...changes }));
+            const shared = await updatePlayerProgress(db, appId, uid, changes);
             setDraft((previous) => Object.fromEntries(Object.entries(previous).filter(([key]) => !(key in changes))));
-            setMessage('Progression enregistrée dans ton espace privé.');
+            setMessage(shared ? 'Progression enregistrée et mise à jour dans le suivi admin.' : 'Progression enregistrée dans ton espace privé.');
             return true;
         } catch (error) {
             setMessage(`Enregistrement refusé : ${error.message}`);
             return false;
+        } finally {
+            setBusy(false);
+        }
+    };
+    const toggleSharing = async (enable) => {
+        if (!uid || busy || (enable && (!isVerifiedMember || loadedProfile !== uid))) return;
+        setBusy(true);
+        setMessage('');
+        try {
+            if (enable) {
+                if (!await enableProgressSharing(db, appId, uid)) {
+                    setMessage('Enregistre au moins une donnée de progression avant de la partager.');
+                    return;
+                }
+                setMessage('L’administrateur peut maintenant consulter ta progression.');
+            } else {
+                await deleteDoc(sharedProgressRef(db, appId, uid));
+                setMessage('Partage arrêté. Ta progression reste dans ton espace privé.');
+            }
+            setSharing({ uid, enabled: enable });
+        } catch {
+            setMessage('Impossible de modifier le partage. Réessaie dans un instant.');
         } finally {
             setBusy(false);
         }
@@ -264,7 +296,7 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
 
     if (!user) return <div className="mx-auto max-w-xl px-4 py-16 text-center"><div className="rounded-3xl border border-violet-400/20 bg-slate-900/70 p-8"><LockKeyhole className="mx-auto mb-4 text-accent-ink" size={30} /><h1 className="text-2xl font-black text-fg">Coach réservé aux membres LogHorizon</h1><p className="my-3 text-sm leading-6 text-muted">Discord vérifie ton rôle « Membre » dans LogHorizon. Seuls ton identifiant, ton pseudo et ton avatar Discord sont utilisés ; aucun message ni adresse e-mail Discord n’est demandé.</p><div className="grid gap-3"><button onClick={loginDiscord} disabled={!import.meta.env.VITE_DISCORD_AUTH_URL} className="rounded-xl bg-accent-fill px-5 py-3 text-sm font-black text-on-accent disabled:opacity-40">Continuer avec Discord</button><button onClick={login} className="rounded-xl border border-slate-700 px-5 py-3 text-sm font-bold text-fg">Google · administration seulement</button></div>{!import.meta.env.VITE_DISCORD_AUTH_URL && <p className="mt-3 text-xs text-warn-ink">Connexion Discord en attente de configuration du serveur OAuth.</p>}{discordAuthError && <p role="alert" className="mt-3 text-sm text-rose-ink">{discordAuthError}</p>}{message && <p role="alert" className="mt-3 text-sm text-rose-ink">{message}</p>}<p className="mt-5 text-xs text-muted">La session de membre expire après 7 jours. Tu peux supprimer ton profil depuis le coach.</p></div></div>;
 
-    if (!isVerifiedMember) return <div className="mx-auto max-w-xl px-4 py-16 text-center"><div className="rounded-3xl border border-amber-400/20 bg-slate-900/70 p-8"><LockKeyhole className="mx-auto mb-4 text-warn-ink" size={30} /><h1 className="text-2xl font-black text-fg">Vérification Discord requise</h1><p className="my-3 text-sm leading-6 text-muted">Le rôle « Membre » doit être vérifié sur LogHorizon. La vérification expire après 7 jours.</p><button onClick={loginDiscord} className="rounded-xl bg-accent-fill px-4 py-2 text-sm font-bold text-on-accent">Vérifier avec Discord</button><button onClick={() => signOut(auth)} className="ml-3 text-xs text-muted">Déconnexion</button><button type="button" onClick={deleteAccount} className="mt-4 block w-full text-xs text-rose-ink">Supprimer mon compte et ma progression</button></div></div>;
+    if (!isVerifiedMember) return <div className="mx-auto max-w-xl px-4 py-16 text-center"><div className="rounded-3xl border border-amber-400/20 bg-slate-900/70 p-8"><LockKeyhole className="mx-auto mb-4 text-warn-ink" size={30} /><h1 className="text-2xl font-black text-fg">Vérification Discord requise</h1><p className="my-3 text-sm leading-6 text-muted">Le rôle « Membre » doit être vérifié sur LogHorizon. La vérification expire après 7 jours.</p><button onClick={loginDiscord} className="rounded-xl bg-accent-fill px-4 py-2 text-sm font-bold text-on-accent">Vérifier avec Discord</button><button onClick={() => signOut(auth)} className="ml-3 text-xs text-muted">Déconnexion</button>{sharingEnabled && <button type="button" disabled={busy} onClick={() => void toggleSharing(false)} className="lh-filter mt-4">Arrêter le partage</button>}{message && <p role="status" className="mt-3 text-sm text-fg">{message}</p>}<button type="button" onClick={deleteAccount} className="mt-4 block w-full text-xs text-rose-ink">Supprimer mon compte et ma progression</button></div></div>;
 
     return <div className="lh-coach lh-page">
         <header className="lh-page-heading mb-6">
@@ -307,10 +339,18 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                         <button disabled={busy || loadedProfile !== uid || !Object.keys(draft).length} className="lh-primary justify-self-start"><Save size={15} />Enregistrer les modifications</button>
                     </form>
                 </details>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="flex items-center gap-2 text-muted"><LockKeyhole size={13} />Profil privé</span>
-                    {!isAdmin && <button type="button" onClick={deleteAccount} className="min-h-11 text-rose-ink">Supprimer mon compte et ma progression</button>}
-                </div>
+                {!isAdmin && <section className="rounded-xl border border-slate-800 bg-slate-950/40 p-4" aria-labelledby="share-progress">
+                    <h3 id="share-progress" className="flex items-center gap-2 font-semibold text-fg"><LockKeyhole size={16} /> Partage avec l’administration</h3>
+                    <p className="mt-1 text-sm text-muted">L’administrateur pourra voir ton pseudo de jeu, ta progression, tes ressources et ton inventaire, y compris les prochaines mises à jour. Les captures restent sur ton appareil.</p>
+                    {sharing?.uid === uid && sharing.unavailable ? <p className="mt-2 text-sm text-muted">Le statut du partage est indisponible.</p>
+                        : sharing?.uid !== uid ? <p role="status" className="mt-2 text-sm text-muted">Vérification du partage…</p>
+                        : <div className="mt-3 flex flex-wrap items-center gap-3">
+                            <span className="text-sm font-semibold text-fg">{sharingEnabled ? 'Partage activé' : 'Profil visible par toi seul'}</span>
+                            <button type="button" disabled={busy || loadedProfile !== uid} className="lh-filter disabled:opacity-50"
+                                onClick={() => void toggleSharing(!sharingEnabled)}>{sharingEnabled ? 'Arrêter le partage' : 'Partager avec l’administration'}</button>
+                        </div>}
+                </section>}
+                {!isAdmin && <button type="button" onClick={deleteAccount} className="min-h-11 justify-self-start text-xs text-rose-ink">Supprimer mon compte et ma progression</button>}
             </section>}
             <aside className="lh-panel lh-coach-panel">
                 <div className="mb-4 flex items-center gap-3"><ShieldCheck className="text-accent-ink" /><h2>{section === 'progress' ? 'Ta prochaine priorité' : 'Étapes conseillées'}</h2></div>

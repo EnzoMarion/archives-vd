@@ -28,6 +28,31 @@ service cloud.firestore {
       allow delete: if request.auth != null && request.auth.uid == uid;
     }
 
+    match /artifacts/archives-vd-loghorizon/private/sharedProgress/players/{uid} {
+      function isOwner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+
+      function optionalText(field) {
+        return !(field in request.resource.data)
+          || (request.resource.data[field] is string && request.resource.data[field].size() <= 4000);
+      }
+
+      allow list: if isArchiveAdmin();
+      allow get: if isOwner() || isArchiveAdmin();
+      allow create, update: if isOwner() && isCoachMember() && !isArchiveAdmin()
+        && existsAfter(/databases/$(database)/documents/artifacts/archives-vd-loghorizon/private/players/$(uid)/data/progress/current)
+        && request.resource.data.keys().hasOnly([
+          'gameName', 'promotion', 'stage', 'diamonds', 'emeralds',
+          'equipment', 'skills', 'spirits', 'souls', 'updatedAt'
+        ])
+        && request.resource.data.updatedAt == request.time
+        && optionalText('gameName') && optionalText('promotion') && optionalText('stage')
+        && optionalText('diamonds') && optionalText('emeralds') && optionalText('equipment')
+        && optionalText('skills') && optionalText('spirits') && optionalText('souls');
+      allow delete: if isOwner();
+    }
+
     // Les fiches ne sont accessibles qu'aux membres vérifiés de LogHorizon.
     match /artifacts/archives-vd-loghorizon/public/data/coachGuides/{guideId} {
       allow read: if isArchiveAdmin() || (isCoachMember() && resource.data.status == 'published');
