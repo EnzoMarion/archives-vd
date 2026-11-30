@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { initializeApp } from 'firebase/app';
 import { getFirestore, doc, setDoc, deleteDoc, collection, onSnapshot } from 'firebase/firestore';
 import {
@@ -578,7 +578,7 @@ const HomePage = ({ sessions, selectedSeason, onSeasonChange, sort, onSortChange
                         <div><dt>Place parmi les guildes archivées</dt><dd>{latestResult.place == null ? '—' : `#${latestResult.place}`}</dd></div>
                     </dl>
                     <div className="lh-latest-actions">
-                        <button type="button" className="lh-primary" onClick={() => onSelectSession(latest.id)}>Voir les résultats <ChevronRight size={17} /></button>
+                        <button id="latest-vd-results" type="button" className="lh-primary" onClick={(event) => onSelectSession(latest.id, event.currentTarget.id)}>Voir les résultats <ChevronRight size={17} /></button>
                         {sessionInsight && <p>{sessionInsight}</p>}
                     </div>
                 </> : <p className="mt-5 text-sm text-fg">Aucune session archivée disponible.</p>}
@@ -616,7 +616,7 @@ const HomePage = ({ sessions, selectedSeason, onSeasonChange, sort, onSortChange
                 </div>
                 <ul>{sessionList.map(({ session, place, score }) => {
                     return <li key={session.id}>
-                        <button type="button" className="lh-session-row lh-session-entry" onClick={() => onSelectSession(session.id)}>
+                        <button id={`archive-vd-${session.id}`} type="button" className="lh-session-row lh-session-entry" onClick={(event) => onSelectSession(session.id, event.currentTarget.id)}>
                             <span className="lh-session-date"><strong>{session.shortLabel || session.label}</strong><small>{session.label}</small></span>
                             <SeasonBadge seasonId={getSessionSeason(session)} />
                             <span className="lh-session-place" aria-label={place == null ? 'Place indisponible' : `Place archivée ${place}`}><small>Place</small>{place == null ? '—' : `#${place}`}</span>
@@ -1502,7 +1502,16 @@ export default function App() {
     }, [lightTheme]);
 
     const [view, setView] = useState('home');
+    const archivePosition = useRef(null);
+    const restoreArchivePosition = useRef(false);
     useEffect(() => {
+        if (view === 'home' && restoreArchivePosition.current && archivePosition.current) {
+            const { top, buttonId } = archivePosition.current;
+            restoreArchivePosition.current = false;
+            window.scrollTo({ top, behavior: 'instant' });
+            document.getElementById(buttonId)?.focus({ preventScroll: true });
+            return;
+        }
         window.scrollTo({ top: 0, behavior: 'instant' });
     }, [view]);
     const [previousView, setPreviousView] = useState('home');
@@ -1669,7 +1678,8 @@ export default function App() {
                         onSeasonChange={setSelectedSeason}
                         sort={archiveSort}
                         onSortChange={setArchiveSort}
-                        onSelectSession={(id) => {
+                        onSelectSession={(id, buttonId) => {
+                            archivePosition.current = { buttonId, top: window.scrollY };
                             setSelectedId(id);
                             setPreviousView('home');
                             setView('stats');
@@ -1682,7 +1692,10 @@ export default function App() {
                     <StatsPage
                         sessionId={selectedId}
                         sessions={sessions}
-                        onBack={() => setView('home')}
+                        onBack={() => {
+                            restoreArchivePosition.current = true;
+                            setView('home');
+                        }}
                         onSelectPlayer={openPlayer}
                     />
                 )}
