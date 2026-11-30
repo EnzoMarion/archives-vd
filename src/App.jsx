@@ -15,7 +15,7 @@ import {
 } from 'recharts';
 import {
     Trophy, ChevronLeft, Sword, Zap, Crown, BarChart3, Shield, ChevronRight,
-    Plus, Trash2, Lock, LogOut, Medal, Award, Bot, Pickaxe, Layers3, CookingPot, Sun, Moon
+    Plus, Trash2, Lock, LogOut, Bot, Pickaxe, Layers3, CookingPot, Sun, Moon
 } from 'lucide-react';
 import Season5RecipeBook from './components/Season5RecipeBook.jsx';
 import CoachPage from './CoachPage.jsx';
@@ -472,48 +472,6 @@ const CustomTooltip = ({ active, payload }) => {
     return null;
 };
 
-const Podium = ({ members, totalPoints, seasonId }) => {
-    const top3 = useMemo(() => members?.slice(0, 3) || [], [members]);
-    const theme = getSeasonConfig(seasonId);
-
-    if (top3.length < 3) return null;
-
-    const formatPts = (m) => m.points ? m.points.toLocaleString() : Math.round((totalPoints * m.value) / 100).toLocaleString();
-
-    return (
-        <div className="space-y-4 md:space-y-0 md:flex md:items-end md:justify-center md:gap-4 max-w-4xl mx-auto py-8 px-4">
-            <div className="order-2 md:order-1 flex flex-col items-center gap-2 md:w-1/3">
-                <div className="text-muted font-black italic text-[10px] uppercase tracking-widest text-center">2nd PLACE</div>
-                <div className="w-full bg-slate-400/5 border-t-4 border-slate-400 p-4 rounded-2xl md:rounded-b-none text-center shadow-xl border border-slate-800">
-                    <Medal className="w-6 h-6 mx-auto text-muted mb-2" />
-                    <p className="text-fg font-black uppercase italic truncate">{top3[1].name}</p>
-                    <p className="text-muted font-mono text-[10px]">{formatPts(top3[1])} pts</p>
-                </div>
-            </div>
-
-            <div className="order-1 md:order-2 flex flex-col items-center gap-2 md:w-1/3 scale-105 z-10">
-                <Crown className={`w-8 h-8 ${theme.primaryText} animate-bounce`} />
-                <div className={`w-full ${theme.softBg} border-t-4 ${theme.strongBorder} p-6 rounded-2xl md:rounded-b-none md:rounded-t-3xl text-center shadow-2xl border border-slate-800`}>
-                    <p className="text-xl md:text-2xl font-black text-fg uppercase italic truncate">{top3[0].name}</p>
-                    <p className={`${theme.primaryText} font-mono text-sm font-bold`}>{formatPts(top3[0])} pts</p>
-                    <div className={`${theme.buttonClass} text-[9px] font-black py-1 px-3 rounded-full uppercase tracking-widest inline-block mx-auto mt-2`}>
-                        Champion
-                    </div>
-                </div>
-            </div>
-
-            <div className="order-3 md:order-3 flex flex-col items-center gap-2 md:w-1/3">
-                <div className="text-warn-ink font-black italic text-[10px] uppercase tracking-widest text-center">3rd PLACE</div>
-                <div className="w-full bg-orange-600/5 border-t-4 border-orange-600 p-4 rounded-2xl md:rounded-b-none text-center shadow-xl border border-slate-800">
-                    <Award className="w-6 h-6 mx-auto text-warn-ink mb-1" />
-                    <p className="text-fg font-black uppercase italic truncate">{top3[2].name}</p>
-                    <p className="text-muted font-mono text-[10px]">{formatPts(top3[2])} pts</p>
-                </div>
-            </div>
-        </div>
-    );
-};
-
 const PlayerSearch = ({ allMembers, onSelectPlayer, hasStats }) => {
     const [input, setInput] = useState('');
     const [suggestions, setSuggestions] = useState([]);
@@ -574,6 +532,7 @@ const PlayerSearch = ({ allMembers, onSelectPlayer, hasStats }) => {
 
 // --- PAGES ---
 const formatScore = (score) => score == null ? '—' : score.toLocaleString('fr-FR');
+const formatScoreChange = new Intl.NumberFormat('fr-FR', { signDisplay: 'exceptZero', maximumFractionDigits: 0 });
 
 const getGuildResult = (session) => {
     const guilds = (session.guilds || []).filter(({ points }) => Number.isFinite(points));
@@ -583,11 +542,15 @@ const getGuildResult = (session) => {
     return { score, place };
 };
 
-const HomePage = ({ sessions, selectedSeason, onSeasonChange, onSelectSession, sessionInsight }) => {
+const HomePage = ({ sessions, selectedSeason, onSeasonChange, sort, onSortChange, onSelectSession, sessionInsight }) => {
     const allSessions = Object.values(sessions).sort(sortSessionsDesc);
     const latest = allSessions[0];
     const latestResult = latest ? getGuildResult(latest) : null;
-    const sessionList = selectedSeason === 'all' ? allSessions : allSessions.filter((session) => getSessionSeason(session) === selectedSeason);
+    const sessionList = allSessions.filter((session) => selectedSeason === 'all' || getSessionSeason(session) === selectedSeason)
+        .map((session) => ({ session, ...getGuildResult(session) }));
+    if (sort === 'date-asc') sessionList.sort((a, b) => sortSessionsAsc(a.session, b.session));
+    if (sort === 'score') sessionList.sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity) || sortSessionsDesc(a.session, b.session));
+    if (sort === 'place') sessionList.sort((a, b) => (a.place ?? Infinity) - (b.place ?? Infinity) || sortSessionsDesc(a.session, b.session));
     const counts = { all: allSessions.length, ...Object.fromEntries(SEASON_IDS.map((id) => [
         id, allSessions.filter((session) => getSessionSeason(session) === id).length,
     ])) };
@@ -634,6 +597,15 @@ const HomePage = ({ sessions, selectedSeason, onSeasonChange, onSelectSession, s
                 </div>
                 <SeasonTabs value={selectedSeason} onChange={onSeasonChange} counts={counts} />
             </div>
+            <label className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted">
+                Trier les VD
+                <select className="lh-input lh-sort" value={sort} onChange={(event) => onSortChange(event.target.value)}>
+                    <option value="date-desc">Date · plus récentes</option>
+                    <option value="date-asc">Date · plus anciennes</option>
+                    <option value="score">Score · du plus élevé</option>
+                    <option value="place">Place · de la meilleure</option>
+                </select>
+            </label>
             {selectedSeason === 's5' && <details className="lh-panel lh-season-event">
                 <summary><CookingPot size={20} aria-hidden="true" /><span><strong>Événement « Recette secrète »</strong><small>Les 63 recettes de la saison 5</small></span></summary>
                 <div className="lh-season-event-content"><Season5RecipeBook embedded /></div>
@@ -642,8 +614,7 @@ const HomePage = ({ sessions, selectedSeason, onSeasonChange, onSelectSession, s
                 <div className="lh-session-row lh-session-columns" aria-hidden="true">
                     <span>Date</span><span>Saison</span><span>Place archivée</span><span>Score LogHorizon</span><span />
                 </div>
-                <ul>{sessionList.map((session) => {
-                    const { place, score } = getGuildResult(session);
+                <ul>{sessionList.map(({ session, place, score }) => {
                     return <li key={session.id}>
                         <button type="button" className="lh-session-row lh-session-entry" onClick={() => onSelectSession(session.id)}>
                             <span className="lh-session-date"><strong>{session.shortLabel || session.label}</strong><small>{session.label}</small></span>
@@ -1033,68 +1004,95 @@ const AdminPage = ({
 
 const StatsPage = ({ sessionId, sessions, onBack, onSelectPlayer }) => {
     const data = sessions[sessionId];
-    if (!data) return null;
+    if (!data) return <div className="lh-page space-y-4">
+        <button type="button" className="lh-filter" onClick={onBack}><ChevronLeft size={17} /> Retour aux archives</button>
+        <p role="status">Cette VD n’est plus disponible.</p>
+    </div>;
 
     const seasonId = getSessionSeason(data);
     const theme = getSeasonConfig(seasonId);
-    const totalLog = data.guilds.find(g => normalizeName(g.name) === 'loghorizon')?.points || data.totalPointsLog || 0;
+    const { score, place } = getGuildResult(data);
+    const sessionDate = extractSessionSortKey(data);
+    const previous = getSeasonSessions(sessions, seasonId).findLast((session) => {
+        const date = extractSessionSortKey(session);
+        return date !== '0000-00-00' && date < sessionDate;
+    });
+    const previousScore = previous ? getGuildResult(previous).score : null;
+    const change = score != null && previousScore != null ? score - previousScore : null;
+    const percentChange = change != null && previousScore > 0
+        ? (change / previousScore).toLocaleString('fr-FR', { style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 1 })
+        : null;
+    const guilds = data.guilds || [];
+    const members = (data.members || []).map((member) => ({
+        ...member,
+        points: Number.isFinite(member.points) ? member.points
+            : score != null && Number.isFinite(member.value) ? Math.round((score * member.value) / 100) : null,
+    })).sort((a, b) => (b.points ?? -Infinity) - (a.points ?? -Infinity) || (b.value ?? -Infinity) - (a.value ?? -Infinity));
 
     return (
-        <div className="space-y-8 px-4 py-8 md:px-8">
-            <button
-                onClick={onBack}
-                className="flex items-center gap-2 text-muted hover:text-fg uppercase font-black text-[10px] tracking-widest"
-            >
-                <ChevronLeft className="w-5 h-5" /> Retour
-            </button>
+        <div className="lh-page space-y-5">
+            <button type="button" onClick={onBack} className="lh-filter"><ChevronLeft size={17} /> Retour aux archives</button>
 
-            <div className={`border-l-4 ${theme.strongBorder} pl-4 space-y-2`}>
-                <div className="flex flex-wrap items-center gap-3">
-                    <SeasonBadge seasonId={seasonId} />
-                    <p className={`text-[10px] uppercase font-black tracking-[0.35em] ${theme.primaryText}`}>
-                        Résultats de session
-                    </p>
+            <header className="lh-page-heading">
+                <div>
+                    <p className="lh-eyebrow">Bête divine</p>
+                    <h1>{data.label || data.shortLabel}</h1>
                 </div>
-                <h1 className="text-3xl font-bold tracking-tight text-fg">{data.label}</h1>
-                <p className="text-muted text-sm">{theme.fullName}</p>
-                <p className="text-muted text-xs uppercase tracking-widest">Thème : {theme.themeLabel}</p>
-            </div>
+                <SeasonBadge seasonId={seasonId} />
+            </header>
 
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
-                <Card className={`p-4 bg-gradient-to-br ${theme.panelGradient}`}>
-                    <p className="text-muted text-[8px] uppercase font-black">Score guilde</p>
-                    <p className="text-xl md:text-3xl font-black text-fg italic tracking-tighter">{totalLog.toLocaleString()}</p>
-                </Card>
+            <section className="lh-latest" aria-labelledby="guild-vd-result">
+                <h2 id="guild-vd-result" className="text-xl font-bold text-fg">Résultat de LogHorizon</h2>
+                <dl className="lh-vd-metrics">
+                    <div><dt>Score de la guilde</dt><dd>{formatScore(score)}</dd></div>
+                    <div><dt>Place parmi les guildes archivées</dt><dd>{place == null ? '—' : `#${place}`}</dd></div>
+                    <div>
+                        <dt>Écart avec la VD précédente</dt>
+                        <dd className={change > 0 ? 'text-success-ink' : change < 0 ? 'text-danger-ink' : undefined}>
+                            {change == null ? '—' : `${formatScoreChange.format(change)} pts`}
+                        </dd>
+                        {change != null && <small className="text-muted">
+                            {percentChange && `${percentChange} · `}VD du {formatDisplayDate(extractSessionSortKey(previous))}
+                        </small>}
+                    </div>
+                </dl>
+            </section>
 
-                <Card className={`p-4 ${theme.softBg}`}>
-                    <p className="text-muted text-[8px] uppercase font-black">MVP</p>
-                    <p className="text-xl md:text-3xl font-black text-fg uppercase italic truncate tracking-tighter">{data.members[0]?.name}</p>
-                </Card>
+            <section className="lh-panel overflow-hidden" aria-labelledby="vd-contributions">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 p-4 md:p-5">
+                    <h2 id="vd-contributions" className="text-xl font-bold text-fg">Contributions des membres</h2>
+                    <p className="text-sm text-muted">{members.length} {members.length === 1 ? 'membre' : 'membres'}</p>
+                </div>
+                {members.length ? <div className="overflow-x-auto">
+                    <table className="lh-ranking w-full text-left text-sm">
+                        <thead className="bg-slate-950/50 text-xs font-semibold text-muted">
+                            <tr><th scope="col">Rang</th><th scope="col">Membre</th><th scope="col" className="text-right">Part</th><th scope="col" className="text-right">Points</th></tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-800">
+                            {members.map((member, index) => <tr key={member.name}>
+                                <td className={index < 3 ? theme.primaryText : 'text-muted'}>{index + 1}</td>
+                                <td><button type="button" className="font-semibold text-fg hover:underline" onClick={() => onSelectPlayer?.(member.name)}>{member.name}</button></td>
+                                <td className="text-right tabular-nums text-muted">{Number.isFinite(member.value) ? `${member.value.toLocaleString('fr-FR')} %` : '—'}</td>
+                                <td className="text-right tabular-nums font-semibold text-fg">{formatScore(member.points)}</td>
+                            </tr>)}
+                        </tbody>
+                    </table>
+                </div> : <p className="px-5 pb-5 text-sm text-muted">Aucune contribution archivée pour cette VD.</p>}
+            </section>
 
-                <Card className="p-4 bg-violet-500/10">
-                    <p className="text-muted text-[8px] uppercase font-black">Membres</p>
-                    <p className="text-xl md:text-3xl font-black text-fg italic">{data.members.length}</p>
-                </Card>
-
-                <Card className="p-4 bg-fuchsia-500/10">
-                    <p className="text-muted text-[8px] uppercase font-black">Saison</p>
-                    <p className={`text-xl md:text-3xl font-black italic ${theme.primaryText}`}>{theme.short}</p>
-                </Card>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <Card className="p-6 md:p-8">
-                    <h3 className="text-xl font-black text-fg uppercase italic mb-8 flex items-center gap-2">
-                        <BarChart3 className={`w-5 h-5 ${theme.primaryText}`} /> Puissance guildes
-                    </h3>
+                    <h2 className="text-xl font-black text-fg uppercase italic mb-8 flex items-center gap-2">
+                        <BarChart3 className={`w-5 h-5 ${theme.primaryText}`} /> Scores des guildes
+                    </h2>
                     <div className="h-[350px]">
                         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-                            <BarChart data={data.guilds} layout="vertical" margin={{ left: -10 }}>
+                            <BarChart data={guilds} layout="vertical" margin={{ left: -10 }}>
                                 <XAxis type="number" hide />
                                 <YAxis dataKey="name" type="category" stroke="var(--lh-muted)" fontSize={10} width={90} />
                                 <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(255,255,255,0.02)' }} />
                                 <Bar dataKey="points" radius={[0, 4, 4, 0]} barSize={25}>
-                                    {data.guilds.map((e, i) => (
+                                    {guilds.map((e, i) => (
                                         <Cell key={`c-${i}`} fill={e.color || theme.guildColor} />
                                     ))}
                                 </Bar>
@@ -1104,14 +1102,14 @@ const StatsPage = ({ sessionId, sessions, onBack, onSelectPlayer }) => {
                 </Card>
 
                 <Card className="p-6 md:p-8">
-                    <h3 className="text-xl font-black text-fg uppercase italic mb-8 flex items-center gap-2">
-                        <Zap className={`w-5 h-5 ${theme.primaryText}`} /> Parts membres
-                    </h3>
+                    <h2 className="text-xl font-black text-fg uppercase italic mb-8 flex items-center gap-2">
+                        <Zap className={`w-5 h-5 ${theme.primaryText}`} /> Parts des membres
+                    </h2>
                     <div className="h-[350px]">
                         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                             <PieChart>
                                 <Pie
-                                    data={data.members}
+                                    data={members}
                                     dataKey="value"
                                     cx="50%"
                                     cy="50%"
@@ -1120,7 +1118,7 @@ const StatsPage = ({ sessionId, sessions, onBack, onSelectPlayer }) => {
                                     paddingAngle={2}
                                     label={({ name, percent }) => (percent > 0.08 ? name : '')}
                                 >
-                                    {data.members.map((_, i) => (
+                                    {members.map((_, i) => (
                                         <Cell
                                             key={`p-${i}`}
                                             fill={MEMBER_COLORS[i % MEMBER_COLORS.length]}
@@ -1136,49 +1134,6 @@ const StatsPage = ({ sessionId, sessions, onBack, onSelectPlayer }) => {
                     </div>
                 </Card>
             </div>
-
-            <Podium members={data.members} totalPoints={data.totalPointsLog} seasonId={seasonId} />
-
-            <Card className="overflow-x-auto shadow-2xl">
-                <table className="w-full text-left">
-                    <thead className="bg-slate-950/50 text-muted text-[9px] font-black uppercase tracking-widest font-mono">
-                    <tr>
-                        <th className="px-6 py-4">Rang</th>
-                        <th className="px-6 py-4">Membre</th>
-                        <th className="px-8 py-4 text-right">Part (%)</th>
-                        <th className="px-8 py-4 text-right">Points Réels</th>
-                    </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/50 text-xs">
-                    {data.members.map((m, i) => (
-                        <tr key={m.name} className="hover:bg-violet-600/5 transition-colors group">
-                            <td className="px-6 py-4">
-                                <span
-                                    className={`w-7 h-7 rounded flex items-center justify-center font-black ${
-                                        i < 3 ? `${theme.buttonClass}` : 'bg-slate-800 text-muted'
-                                    }`}
-                                >
-                                    {i + 1}
-                                </span>
-                            </td>
-                            <td
-                                className="px-6 py-4 text-fg font-black uppercase italic group-hover:text-accent-ink cursor-pointer"
-                                onClick={() => onSelectPlayer && onSelectPlayer(m.name)}
-                            >
-                                {m.name}
-                            </td>
-                            <td className="px-8 py-4 text-right text-accent-ink font-mono font-black">
-                                {m.value}%
-                            </td>
-                            <td className="px-8 py-4 text-right text-muted font-mono italic">
-                                {(m.points || Math.round((data.totalPointsLog * m.value) / 100)).toLocaleString()}{' '}
-                                <span className="text-[8px] opacity-40 uppercase ml-1">Pts</span>
-                            </td>
-                        </tr>
-                    ))}
-                    </tbody>
-                </table>
-            </Card>
         </div>
     );
 };
@@ -1557,6 +1512,7 @@ export default function App() {
     const [user, setUser] = useState(null);
     const [dataConnected, setDataConnected] = useState(false);
     const [selectedSeason, setSelectedSeason] = useState(LATEST_ARCHIVED_SEASON);
+    const [archiveSort, setArchiveSort] = useState('date-desc');
     const [hofFilter, setHofFilter] = useState('all');
     const [discordAuthError, setDiscordAuthError] = useState('');
 
@@ -1572,6 +1528,7 @@ export default function App() {
                 const messages = {
                     missing_role: 'Le rôle Membre est nécessaire pour accéder au coach.',
                     not_member: 'Ton compte Discord ne fait pas partie de LogHorizon.',
+                    access_denied: 'Connexion Discord annulée.',
                     invalid_state: 'La tentative de connexion a expiré. Relance-la depuis le coach.',
                     discord_token_exchange_failed: 'Discord a refusé l’échange du code de connexion (discord_token_exchange_failed).',
                     discord_profile_lookup_failed: 'La lecture du profil ou du rôle Discord a échoué (discord_profile_lookup_failed).',
@@ -1710,6 +1667,8 @@ export default function App() {
                         sessions={sessions}
                         selectedSeason={selectedSeason}
                         onSeasonChange={setSelectedSeason}
+                        sort={archiveSort}
+                        onSortChange={setArchiveSort}
                         onSelectSession={(id) => {
                             setSelectedId(id);
                             setPreviousView('home');

@@ -176,7 +176,9 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
     const loginDiscord = () => {
         const base = import.meta.env.VITE_DISCORD_AUTH_URL;
         if (!base) { setMessage('Connexion Discord en attente de configuration du serveur OAuth.'); return; }
-        window.location.assign(`${base.replace(/\/$/, '')}/login`);
+        const url = new URL(`${base.replace(/\/$/, '')}/login`);
+        url.searchParams.set('return_origin', window.location.origin);
+        window.location.assign(url.href);
     };
     const deleteAccount = async () => {
         if (!window.confirm('Supprimer définitivement ta progression et ton compte de connexion ?')) return;
