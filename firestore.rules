@@ -9,9 +9,30 @@ service cloud.firestore {
         && request.auth.token.firebase.sign_in_provider == 'google.com';
     }
 
+    function isCoachMember() {
+      return isArchiveAdmin()
+        || (request.auth != null
+          && request.auth.token.discordMember == true
+          && request.auth.token.discordVerifiedUntil is int
+          && request.time.toMillis() < request.auth.token.discordVerifiedUntil);
+    }
+
     match /artifacts/archives-vd-loghorizon/public/data/sessions/{sessionId} {
       allow read: if true;
       allow create, update, delete: if isArchiveAdmin();
+    }
+
+    // Profil privé du joueur, effaçable même après expiration de la vérification.
+    match /artifacts/archives-vd-loghorizon/private/players/{uid}/data/progress/current {
+      allow read, create, update: if request.auth != null && request.auth.uid == uid && isCoachMember();
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Les fiches ne sont accessibles qu'aux membres vérifiés de LogHorizon.
+    match /artifacts/archives-vd-loghorizon/public/data/coachGuides/{guideId} {
+      allow read: if isArchiveAdmin() || (isCoachMember() && resource.data.status == 'published');
+      allow create: if isArchiveAdmin();
+      allow update, delete: if isArchiveAdmin();
     }
   }
 }

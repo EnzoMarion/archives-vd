@@ -6,6 +6,7 @@ import {
     GoogleAuthProvider,
     onAuthStateChanged,
     signInWithPopup,
+    signInWithCustomToken,
     signOut,
 } from 'firebase/auth';
 import {
@@ -14,9 +15,10 @@ import {
 } from 'recharts';
 import {
     Trophy, ChevronLeft, Sword, Zap, Crown, BarChart3, Shield, ChevronRight,
-    Plus, Trash2, Lock, LogOut, Medal, Award, Bot, Pickaxe, Layers3, CookingPot
+    Plus, Trash2, Lock, LogOut, Medal, Award, Bot, Pickaxe, Layers3, CookingPot, Sun, Moon
 } from 'lucide-react';
 import Season5RecipeBook from './components/Season5RecipeBook.jsx';
+import CoachPage from './CoachPage.jsx';
 
 // --- CONFIG FIREBASE ---
 const firebaseConfig = {
@@ -62,7 +64,7 @@ const getGoogleAuthErrorMessage = (error) => {
 };
 
 // --- CONSTS / UTILS ---
-const CURRENT_SEASON = 's5';
+const LATEST_ARCHIVED_SEASON = 's5';
 const LEGACY_SEASON = 's3';
 const S3_FINAL_RANK = 16;
 const S4_FINAL_RANK = 16;
@@ -78,16 +80,16 @@ const SEASON_THEMES = {
         description: 'Une saison sous le signe de l’archéologie et des dinosaures.',
         icon: Pickaxe,
         guildColor: '#f59e0b',
-        primaryText: 'text-amber-400',
-        secondaryText: 'text-emerald-400',
+        primaryText: 'text-season-three',
+        secondaryText: 'text-season-three',
         softBg: 'bg-amber-500/10',
         softBorder: 'border-amber-500/30',
-        strongBorder: 'border-amber-500',
-        buttonClass: 'bg-amber-500 hover:bg-amber-400 text-black',
-        secondaryButtonClass: 'bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/20',
-        titleGradient: 'from-amber-400 via-yellow-300 to-emerald-400',
-        panelGradient: 'from-amber-500/12 via-emerald-500/6 to-transparent',
-        chipClass: 'bg-amber-500/10 text-amber-300 border border-amber-500/20',
+        strongBorder: 'border-season-three',
+        buttonClass: 'lh-primary',
+        secondaryButtonClass: 'lh-filter',
+        titleGradient: 'from-amber-400 via-emerald-300 to-transparent',
+        panelGradient: 'from-amber-500/10 via-emerald-500/5 to-transparent',
+        chipClass: 'bg-amber-500/10 text-season-three border-amber-500/30',
         emptyLabel: 'Aucune VD enregistrée pour Traces des Ancients.',
     },
     s4: {
@@ -100,16 +102,16 @@ const SEASON_THEMES = {
         description: 'La guilde passe aux robots et à l’ingénierie de l’éther.',
         icon: Bot,
         guildColor: '#22d3ee',
-        primaryText: 'text-cyan-400',
-        secondaryText: 'text-fuchsia-400',
+        primaryText: 'text-season-four',
+        secondaryText: 'text-season-four',
         softBg: 'bg-cyan-500/10',
         softBorder: 'border-cyan-500/30',
-        strongBorder: 'border-cyan-500',
-        buttonClass: 'bg-cyan-500 hover:bg-cyan-400 text-slate-950',
-        secondaryButtonClass: 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-cyan-500/20',
-        titleGradient: 'from-cyan-400 via-sky-300 to-fuchsia-400',
-        panelGradient: 'from-cyan-500/12 via-fuchsia-500/6 to-transparent',
-        chipClass: 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/20',
+        strongBorder: 'border-season-four',
+        buttonClass: 'lh-primary',
+        secondaryButtonClass: 'lh-filter',
+        titleGradient: 'from-cyan-400 via-fuchsia-300 to-transparent',
+        panelGradient: 'from-cyan-500/10 via-fuchsia-500/5 to-transparent',
+        chipClass: 'bg-cyan-500/10 text-season-four border-cyan-500/30',
         emptyLabel: 'Aucune VD enregistrée pour Ingénieur de l’éther.',
     },
     s5: {
@@ -118,19 +120,20 @@ const SEASON_THEMES = {
         name: 'Recette secrète',
         fullName: 'Saison 5 — Recette secrète',
         themeLabel: 'Cuisine',
+        finalRank: 14,
         description: 'Les recettes connues de la guilde, leurs ingrédients et leurs effets.',
         icon: CookingPot,
         guildColor: '#f87171',
-        primaryText: 'text-rose-300',
-        secondaryText: 'text-red-300',
+        primaryText: 'text-season-five',
+        secondaryText: 'text-season-five',
         softBg: 'bg-rose-500/10',
         softBorder: 'border-rose-500/30',
-        strongBorder: 'border-rose-500',
-        buttonClass: 'bg-rose-400 hover:bg-rose-300 text-slate-950',
-        secondaryButtonClass: 'bg-slate-800 hover:bg-slate-700 text-rose-200 border border-rose-500/20',
-        titleGradient: 'from-rose-300 via-red-300 to-pink-200',
-        panelGradient: 'from-rose-500/12 via-red-500/6 to-transparent',
-        chipClass: 'bg-rose-500/10 text-rose-200 border border-rose-500/20',
+        strongBorder: 'border-season-five',
+        buttonClass: 'lh-primary',
+        secondaryButtonClass: 'lh-filter',
+        titleGradient: 'from-rose-400 via-red-300 to-transparent',
+        panelGradient: 'from-rose-500/10 via-red-500/5 to-transparent',
+        chipClass: 'bg-rose-500/10 text-season-five border-rose-500/30',
         emptyLabel: 'Aucune VD enregistrée pour Recette secrète.',
     }
 };
@@ -138,7 +141,7 @@ const SEASON_THEMES = {
 const SEASON_IDS = Object.keys(SEASON_THEMES);
 
 const MEMBER_COLORS = [
-    '#f59e0b', '#3b82f6', '#10b981', '#ef4444', '#8b5cf6',
+    '#f59e0b', '#b675e8', '#10b981', '#ef4444', '#8b5cf6',
     '#ec4899', '#06b6d4', '#f97316', '#14b8a6', '#6366f1',
     '#a855f7', '#d946ef', '#fbbf24', '#2dd4bf', '#fb7185',
     '#818cf8', '#34d399', '#60a5fa', '#f472b6', '#fb923c'
@@ -374,7 +377,7 @@ const buildWeakContributors = (sessionsObj, lastCount = 5, seasonId = 'all') => 
 
 // --- UI ---
 const Card = ({ children, className = "" }) => (
-    <div className={`bg-slate-900/60 border border-slate-800 rounded-2xl overflow-hidden ${className}`}>
+    <div className={`lh-card bg-slate-900/60 border border-slate-800 rounded-2xl overflow-hidden ${className}`}>
         {children}
     </div>
 );
@@ -391,33 +394,14 @@ const SeasonBadge = ({ seasonId, className = "" }) => {
     );
 };
 
-const FinalSeasonCard = ({ seasonId }) => {
+const FinalSeasonCard = ({ seasonId, onSelect }) => {
     const theme = getSeasonConfig(seasonId);
-    const Icon = theme.icon;
-
-    return (
-        <Card className={`overflow-hidden border ${theme.softBorder} bg-gradient-to-br ${theme.panelGradient}`}>
-            <div className="flex items-center gap-4 p-4 md:p-5">
-                <div className={`shrink-0 rounded-xl p-3 ${theme.softBg}`}>
-                    <Icon className={`h-6 w-6 ${theme.primaryText}`} />
-                </div>
-                <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <SeasonBadge seasonId={seasonId} />
-                        <span className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-500">
-                            Saison terminée
-                        </span>
-                    </div>
-                    <p className="mt-2 truncate text-sm font-black uppercase text-white">{theme.fullName}</p>
-                    <p className="text-xs text-slate-400">Thème : {theme.themeLabel}</p>
-                </div>
-                <div className="shrink-0 text-right">
-                    <p className={`text-3xl font-black leading-none tracking-tight ${theme.primaryText}`}>#{theme.finalRank}</p>
-                    <p className="mt-1 text-[9px] font-bold uppercase tracking-widest text-slate-500">Classement final</p>
-                </div>
-            </div>
-        </Card>
-    );
+    return <li><button type="button" className="lh-season-row" onClick={() => onSelect(seasonId)}>
+        <SeasonBadge seasonId={seasonId} />
+        <span className="lh-season-name">{theme.name}</span>
+        <strong className={theme.primaryText} aria-label={`Place finale ${theme.finalRank}`}>#{theme.finalRank}</strong>
+        <ChevronRight size={15} aria-hidden="true" />
+    </button></li>;
 };
 
 const SeasonTabs = ({ value, onChange, counts }) => {
@@ -434,17 +418,12 @@ const SeasonTabs = ({ value, onChange, counts }) => {
         <div className="flex flex-wrap items-center gap-2">
             {options.map((opt) => {
                 const isActive = value === opt.id;
-                const theme = opt.id === 'all' ? getSeasonConfig(CURRENT_SEASON) : getSeasonConfig(opt.id);
-
                 return (
                     <button
                         key={opt.id}
+                        aria-pressed={isActive}
                         onClick={() => onChange(opt.id)}
-                        className={`px-4 py-2 rounded-xl border text-[11px] font-black uppercase tracking-widest transition-all ${
-                            isActive
-                                ? `${theme.buttonClass} border-transparent shadow-lg`
-                                : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
-                        }`}
+                        className="lh-filter"
                     >
                         {opt.label} <span className="opacity-70">({opt.count})</span>
                     </button>
@@ -459,18 +438,12 @@ const SmallFilterTabs = ({ items, value, onChange }) => (
         {items.map((item) => {
             const Icon = item.icon;
             const active = value === item.id;
-            const theme = item.id === 'all' || item.id === 'compare'
-                ? getSeasonConfig(CURRENT_SEASON)
-                : getSeasonConfig(item.id);
             return (
                 <button
                     key={item.id}
+                    aria-pressed={active}
                     onClick={() => onChange(item.id)}
-                    className={`inline-flex items-center gap-2 px-3 py-2 rounded-xl border text-[10px] font-black uppercase tracking-widest transition-all ${
-                        active
-                            ? `${theme.buttonClass} border-transparent`
-                            : 'bg-slate-950/60 text-slate-300 border-slate-800 hover:border-slate-700'
-                    }`}
+                    className="lh-filter"
                 >
                     {Icon && <Icon className="w-3.5 h-3.5" />}
                     {item.label}
@@ -484,13 +457,13 @@ const CustomTooltip = ({ active, payload }) => {
     if (active && payload && payload.length) {
         const data = payload[0].payload;
         return (
-            <div className="bg-slate-950/95 border-2 border-cyan-500/40 p-3 rounded-xl shadow-2xl backdrop-blur-md z-50">
-                <p className="text-white font-black uppercase italic tracking-wider text-xs mb-1 flex items-center gap-2">
-                    <Zap className="w-3 h-3 text-cyan-400" />
+            <div className="bg-slate-950/95 border-2 border-violet-500/40 p-3 rounded-xl shadow-2xl backdrop-blur-md z-50">
+                <p className="text-fg font-black uppercase italic tracking-wider text-xs mb-1 flex items-center gap-2">
+                    <Zap className="w-3 h-3 text-accent-ink" />
                     {data.name || payload[0].name}
                 </p>
                 <div className="h-px bg-slate-800 my-2 w-full"></div>
-                <p className="text-cyan-400 font-mono text-sm font-bold">
+                <p className="text-accent-ink font-mono text-sm font-bold">
                     {payload[0].value?.toLocaleString ? payload[0].value.toLocaleString() : payload[0].value} {payload[0].unit || 'pts'}
                 </p>
             </div>
@@ -510,18 +483,18 @@ const Podium = ({ members, totalPoints, seasonId }) => {
     return (
         <div className="space-y-4 md:space-y-0 md:flex md:items-end md:justify-center md:gap-4 max-w-4xl mx-auto py-8 px-4">
             <div className="order-2 md:order-1 flex flex-col items-center gap-2 md:w-1/3">
-                <div className="text-slate-400 font-black italic text-[10px] uppercase tracking-widest text-center">2nd PLACE</div>
+                <div className="text-muted font-black italic text-[10px] uppercase tracking-widest text-center">2nd PLACE</div>
                 <div className="w-full bg-slate-400/5 border-t-4 border-slate-400 p-4 rounded-2xl md:rounded-b-none text-center shadow-xl border border-slate-800">
-                    <Medal className="w-6 h-6 mx-auto text-slate-400 mb-2" />
-                    <p className="text-white font-black uppercase italic truncate">{top3[1].name}</p>
-                    <p className="text-slate-500 font-mono text-[10px]">{formatPts(top3[1])} pts</p>
+                    <Medal className="w-6 h-6 mx-auto text-muted mb-2" />
+                    <p className="text-fg font-black uppercase italic truncate">{top3[1].name}</p>
+                    <p className="text-muted font-mono text-[10px]">{formatPts(top3[1])} pts</p>
                 </div>
             </div>
 
             <div className="order-1 md:order-2 flex flex-col items-center gap-2 md:w-1/3 scale-105 z-10">
                 <Crown className={`w-8 h-8 ${theme.primaryText} animate-bounce`} />
                 <div className={`w-full ${theme.softBg} border-t-4 ${theme.strongBorder} p-6 rounded-2xl md:rounded-b-none md:rounded-t-3xl text-center shadow-2xl border border-slate-800`}>
-                    <p className="text-xl md:text-2xl font-black text-white uppercase italic truncate">{top3[0].name}</p>
+                    <p className="text-xl md:text-2xl font-black text-fg uppercase italic truncate">{top3[0].name}</p>
                     <p className={`${theme.primaryText} font-mono text-sm font-bold`}>{formatPts(top3[0])} pts</p>
                     <div className={`${theme.buttonClass} text-[9px] font-black py-1 px-3 rounded-full uppercase tracking-widest inline-block mx-auto mt-2`}>
                         Champion
@@ -530,11 +503,11 @@ const Podium = ({ members, totalPoints, seasonId }) => {
             </div>
 
             <div className="order-3 md:order-3 flex flex-col items-center gap-2 md:w-1/3">
-                <div className="text-orange-600 font-black italic text-[10px] uppercase tracking-widest text-center">3rd PLACE</div>
+                <div className="text-warn-ink font-black italic text-[10px] uppercase tracking-widest text-center">3rd PLACE</div>
                 <div className="w-full bg-orange-600/5 border-t-4 border-orange-600 p-4 rounded-2xl md:rounded-b-none text-center shadow-xl border border-slate-800">
-                    <Award className="w-6 h-6 mx-auto text-orange-600 mb-1" />
-                    <p className="text-white font-black uppercase italic truncate">{top3[2].name}</p>
-                    <p className="text-slate-500 font-mono text-[10px]">{formatPts(top3[2])} pts</p>
+                    <Award className="w-6 h-6 mx-auto text-warn-ink mb-1" />
+                    <p className="text-fg font-black uppercase italic truncate">{top3[2].name}</p>
+                    <p className="text-muted font-mono text-[10px]">{formatPts(top3[2])} pts</p>
                 </div>
             </div>
         </div>
@@ -574,10 +547,11 @@ const PlayerSearch = ({ allMembers, onSelectPlayer, hasStats }) => {
         <form className="relative" onSubmit={handleSubmit}>
             <input
                 type="text"
+                aria-label="Rechercher un membre"
                 placeholder={hasStats ? "Rechercher un membre..." : "Chargement..."}
                 value={input}
                 onChange={(e) => handleChange(e.target.value)}
-                className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-[11px] text-slate-200 outline-none focus:border-cyan-500 min-w-[200px]"
+                className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-[11px] text-fg outline-none focus:border-violet-500 min-w-[200px]"
                 disabled={!hasStats}
             />
             {suggestions.length > 0 && (
@@ -587,7 +561,7 @@ const PlayerSearch = ({ allMembers, onSelectPlayer, hasStats }) => {
                             key={name}
                             type="button"
                             onClick={() => handleSelect(name)}
-                            className="w-full text-left px-3 py-1.5 text-[11px] text-slate-200 hover:bg-slate-800"
+                            className="w-full text-left px-3 py-1.5 text-[11px] text-fg hover:bg-slate-800"
                         >
                             {name}
                         </button>
@@ -599,192 +573,90 @@ const PlayerSearch = ({ allMembers, onSelectPlayer, hasStats }) => {
 };
 
 // --- PAGES ---
-const HomePage = ({
-                      sessions,
-                      selectedSeason,
-                      onSeasonChange,
-                      onSelectSession,
-                      onOpenAdmin,
-                      onOpenHall,
-                      sessionInsight
-                  }) => {
-    const activeTheme = getSeasonConfig(selectedSeason === 'all' ? CURRENT_SEASON : selectedSeason);
+const formatScore = (score) => score == null ? '—' : score.toLocaleString('fr-FR');
 
-    const sessionList = Object.values(sessions)
-        .filter((session) => selectedSeason === 'all' || getSessionSeason(session) === selectedSeason)
-        .sort(sortSessionsDesc);
+const getGuildResult = (session) => {
+    const guilds = (session.guilds || []).filter(({ points }) => Number.isFinite(points));
+    const own = guilds.find(({ name }) => normalizeName(name).replace(/\s+/g, '') === 'loghorizon');
+    const score = own?.points ?? (Number.isFinite(session.totalPointsLog) ? session.totalPointsLog : null);
+    const place = own && guilds.length > 1 ? 1 + guilds.filter(({ points }) => points > own.points).length : null;
+    return { score, place };
+};
 
-    const counts = {
-        all: Object.values(sessions).length,
-        ...Object.fromEntries(SEASON_IDS.map((seasonId) => [
-            seasonId,
-            Object.values(sessions).filter((session) => getSessionSeason(session) === seasonId).length,
-        ])),
+const HomePage = ({ sessions, selectedSeason, onSeasonChange, onSelectSession, sessionInsight }) => {
+    const allSessions = Object.values(sessions).sort(sortSessionsDesc);
+    const latest = allSessions[0];
+    const latestResult = latest ? getGuildResult(latest) : null;
+    const sessionList = selectedSeason === 'all' ? allSessions : allSessions.filter((session) => getSessionSeason(session) === selectedSeason);
+    const counts = { all: allSessions.length, ...Object.fromEntries(SEASON_IDS.map((id) => [
+        id, allSessions.filter((session) => getSessionSeason(session) === id).length,
+    ])) };
+
+    const openSeason = (seasonId) => {
+        onSeasonChange(seasonId);
+        document.getElementById('sessions')?.focus({ preventScroll: true });
+        document.getElementById('sessions')?.scrollIntoView({ block: 'start' });
     };
 
-    return (
-        <div className="space-y-8 md:space-y-12 py-6 md:py-12 px-4 animate-in fade-in slide-in-from-bottom-4">
-            <Card className={`relative overflow-hidden p-6 md:p-8 lg:p-10 bg-gradient-to-br ${activeTheme.panelGradient}`}>
-                <div className="absolute inset-0 pointer-events-none">
-                    <div className="absolute -top-16 right-0 h-40 w-40 rounded-full bg-cyan-400/10 blur-3xl"></div>
-                    <div className="absolute bottom-0 left-0 h-32 w-32 rounded-full bg-fuchsia-500/10 blur-3xl"></div>
+    return <div className="lh-archives lh-page">
+        <header className="lh-page-heading">
+            <div><p className="lh-eyebrow">Journal de guilde</p><h1>Archives VD</h1></div>
+            <p className="lh-upcoming"><span aria-hidden="true" />Saison 6 à venir</p>
+        </header>
+        <div className="lh-overview">
+            <section className="lh-latest" aria-labelledby="latest-vd">
+                <div className="lh-latest-heading">
+                    <div><p className="lh-eyebrow">Dernière Bête divine</p><h2 id="latest-vd">{latest?.label || 'Dernière VD'}</h2></div>
+                    {latest && <SeasonBadge seasonId={getSessionSeason(latest)} />}
                 </div>
-
-                <div className="relative z-10 flex flex-col gap-8 lg:flex-row lg:items-start lg:justify-between">
-                    <div className="space-y-5 max-w-4xl min-w-0">
-                        <div className="flex flex-wrap items-center gap-3">
-                            <SeasonBadge seasonId={CURRENT_SEASON} />
-                            <span className="text-[10px] font-black uppercase tracking-[0.35em] text-slate-500">
-                                Log Horizon
-                            </span>
-                        </div>
-
-                        <div className="space-y-4 min-w-0">
-                            <h1
-                                className="font-black uppercase italic tracking-[-0.06em] leading-[0.9] text-white break-words"
-                                style={{ fontSize: 'clamp(2.8rem, 9vw, 6.8rem)' }}
-                            >
-                                ARCHIVES <span className={`bg-gradient-to-r ${activeTheme.titleGradient} bg-clip-text text-transparent`}>VD</span>
-                            </h1>
-
-                            <p className="text-slate-300 text-base md:text-lg max-w-2xl leading-relaxed">
-                                {selectedSeason === 'all'
-                                    ? 'Retrouvez les sessions VD, leurs résultats et les classements de la guilde.'
-                                    : activeTheme.description}
-                            </p>
-                        </div>
-
-                        <div className="flex flex-wrap gap-3 pt-2">
-                            <button
-                                onClick={onOpenHall}
-                                className={`flex items-center gap-2 px-6 py-3 rounded-xl transition-all font-bold uppercase text-[10px] tracking-widest ${activeTheme.buttonClass}`}
-                            >
-                                <Crown className="w-4 h-4" /> Hall of Fame
-                            </button>
-
-                            <button
-                                onClick={onOpenAdmin}
-                                className={`flex items-center gap-2 px-6 py-3 rounded-xl transition-all font-bold uppercase text-[10px] tracking-widest ${activeTheme.secondaryButtonClass}`}
-                            >
-                                <Lock className="w-4 h-4" /> Administration
-                            </button>
-                        </div>
-
-                        {sessionInsight && (
-                            <div className="flex max-w-2xl items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/50 px-4 py-3 text-sm text-slate-300">
-                                <BarChart3 className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
-                                <p>{sessionInsight}</p>
-                            </div>
-                        )}
+                {latest ? <>
+                    <dl className="lh-latest-metrics">
+                        <div><dt>Score LogHorizon</dt><dd>{formatScore(latestResult.score)}</dd></div>
+                        <div><dt>Place parmi les guildes archivées</dt><dd>{latestResult.place == null ? '—' : `#${latestResult.place}`}</dd></div>
+                    </dl>
+                    <div className="lh-latest-actions">
+                        <button type="button" className="lh-primary" onClick={() => onSelectSession(latest.id)}>Voir les résultats <ChevronRight size={17} /></button>
+                        {sessionInsight && <p>{sessionInsight}</p>}
                     </div>
-
-                    <div className="w-full lg:max-w-md space-y-4">
-                        <Card className="p-5 bg-slate-950/55 border-slate-800 backdrop-blur-sm">
-                            <div className="flex items-center justify-between mb-4">
-                                <p className="text-[10px] uppercase tracking-[0.35em] font-black text-slate-500">
-                                    Saison active
-                                </p>
-                                <SeasonBadge seasonId={CURRENT_SEASON} />
-                            </div>
-
-                            <div className="space-y-2">
-                                <p className="text-white font-black uppercase italic text-lg">
-                                    {getSeasonConfig(CURRENT_SEASON).fullName}
-                                </p>
-                                <p className="text-slate-400 text-sm leading-relaxed">
-                                    Thème : {getSeasonConfig(CURRENT_SEASON).themeLabel}
-                                </p>
-                            </div>
-                        </Card>
-
-                        {SEASON_IDS.filter((seasonId) => SEASON_THEMES[seasonId].finalRank)
-                            .reverse()
-                            .map((seasonId) => <FinalSeasonCard key={seasonId} seasonId={seasonId} />)}
-                    </div>
-                </div>
-            </Card>
-
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                <div className="space-y-1">
-                    <p className="text-[10px] uppercase tracking-[0.35em] font-black text-slate-500">
-                        Filtrer les archives
-                    </p>
-                    <h2 className="text-xl md:text-2xl font-black italic uppercase text-white">
-                        {selectedSeason === 'all' ? 'Toutes les saisons' : activeTheme.fullName}
-                    </h2>
-                    <p className="text-slate-500 text-xs uppercase tracking-widest">
-                        {selectedSeason === 'all' ? 'Vue globale' : `Thème : ${activeTheme.themeLabel}`}
-                    </p>
+                </> : <p className="mt-5 text-sm text-fg">Aucune session archivée disponible.</p>}
+            </section>
+            <section className="lh-panel lh-season-history" aria-labelledby="past-seasons">
+                <h2 id="past-seasons">Saisons terminées</h2>
+                <ul>{[...SEASON_IDS].reverse().filter((id) => SEASON_THEMES[id].finalRank)
+                    .map((id) => <FinalSeasonCard key={id} seasonId={id} onSelect={openSeason} />)}</ul>
+            </section>
+        </div>
+        <section id="sessions" tabIndex={-1} className="lh-archive-filter space-y-4" aria-labelledby="session-heading">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                    <h2 id="session-heading" className="text-2xl font-bold text-fg">{selectedSeason === 'all' ? 'Sessions archivées' : getSeasonConfig(selectedSeason).fullName}</h2>
+                    <p className="mt-1 text-sm text-muted">{sessionList.length} {sessionList.length === 1 ? 'session' : 'sessions'}</p>
                 </div>
                 <SeasonTabs value={selectedSeason} onChange={onSeasonChange} counts={counts} />
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
-                {sessionList.map((session) => {
-                    const sessionSeason = getSessionSeason(session);
-                    const theme = getSeasonConfig(sessionSeason);
-                    const Icon = theme.icon;
-
-                    return (
-                        <button
-                            key={session.id}
-                            onClick={() => onSelectSession(session.id)}
-                            className="group relative bg-slate-900 border border-slate-800 p-6 rounded-3xl hover:border-slate-600 transition-all text-left shadow-2xl overflow-hidden active:scale-[0.99]"
-                        >
-                            <Trophy className="absolute -bottom-4 -right-4 w-24 h-24 text-white/5 group-hover:text-cyan-500/10 transition-colors rotate-12" />
-                            <div className="relative z-10 space-y-4">
-                                <div className="flex items-center justify-between gap-3">
-                                    <SeasonBadge seasonId={sessionSeason} />
-                                    <Icon className={`w-5 h-5 ${theme.primaryText}`} />
-                                </div>
-
-                                <h3 className={`text-xl md:text-2xl font-black text-white uppercase italic truncate ${theme.primaryText}`}>
-                                    {session.shortLabel}
-                                </h3>
-
-                                <div className="space-y-1">
-                                    <p className="text-slate-400 font-bold text-[11px]">{session.label}</p>
-                                    <p className="text-slate-500 text-[10px] uppercase tracking-widest">
-                                        {theme.fullName}
-                                    </p>
-                                    <p className="text-slate-600 font-mono text-[10px] uppercase">
-                                        Fin : {formatDisplayDate(extractSessionSortKey(session))}
-                                    </p>
-                                </div>
-
-                                <div className="flex items-center justify-between pt-4 border-t border-slate-800/50">
-                                    <span className={`text-[10px] font-black uppercase tracking-widest ${theme.primaryText}`}>
-                                        {session.guilds[0]?.name || 'LogHorizon'}
-                                    </span>
-                                    <ChevronRight className={`w-5 h-5 ${theme.primaryText} group-hover:translate-x-1 transition-transform`} />
-                                </div>
-                            </div>
+            {selectedSeason === 's5' && <details className="lh-panel lh-season-event">
+                <summary><CookingPot size={20} aria-hidden="true" /><span><strong>Événement « Recette secrète »</strong><small>Les 63 recettes de la saison 5</small></span></summary>
+                <div className="lh-season-event-content"><Season5RecipeBook embedded /></div>
+            </details>}
+            {sessionList.length ? <div className="lh-panel lh-session-table">
+                <div className="lh-session-row lh-session-columns" aria-hidden="true">
+                    <span>Date</span><span>Saison</span><span>Place archivée</span><span>Score LogHorizon</span><span />
+                </div>
+                <ul>{sessionList.map((session) => {
+                    const { place, score } = getGuildResult(session);
+                    return <li key={session.id}>
+                        <button type="button" className="lh-session-row lh-session-entry" onClick={() => onSelectSession(session.id)}>
+                            <span className="lh-session-date"><strong>{session.shortLabel || session.label}</strong><small>{session.label}</small></span>
+                            <SeasonBadge seasonId={getSessionSeason(session)} />
+                            <span className="lh-session-place" aria-label={place == null ? 'Place indisponible' : `Place archivée ${place}`}><small>Place</small>{place == null ? '—' : `#${place}`}</span>
+                            <span className="lh-session-score" aria-label={score == null ? 'Score indisponible' : `Score LogHorizon ${formatScore(score)}`}><small>Score</small>{formatScore(score)}</span>
+                            <ChevronRight className="lh-session-arrow" size={17} aria-hidden="true" />
                         </button>
-                    );
-                })}
-
-                {sessionList.length === 0 && (
-                    <div className="col-span-full">
-                        <Card className={`p-10 text-center ${activeTheme.softBg} ${activeTheme.softBorder}`}>
-                            <div className="space-y-3">
-                                <div className="flex justify-center">
-                                    <SeasonBadge seasonId={selectedSeason === 'all' ? CURRENT_SEASON : selectedSeason} />
-                                </div>
-                                <p className="text-white font-black uppercase italic tracking-widest">
-                                    {selectedSeason === 'all' ? 'Aucune session enregistrée' : activeTheme.emptyLabel}
-                                </p>
-                                <p className="text-slate-500 text-sm">
-                                    Commence par importer une nouvelle VD depuis l’administration.
-                                </p>
-                            </div>
-                        </Card>
-                    </div>
-                )}
-            </div>
-
-            {selectedSeason === 's5' && <Season5RecipeBook />}
-        </div>
-    );
+                    </li>;
+                })}</ul>
+            </div> : <p className="lh-panel p-6 text-sm text-fg">Aucune session archivée pour cette sélection.</p>}
+        </section>
+    </div>;
 };
 
 const AdminPage = ({
@@ -792,7 +664,7 @@ const AdminPage = ({
     sessions,
     onDelete,
     onBack,
-    currentSeason,
+    defaultSeason,
     isAdmin,
     adminEmail,
     currentUserEmail,
@@ -809,7 +681,7 @@ const AdminPage = ({
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
     const [vdCountForAnalysis, setVdCountForAnalysis] = useState(5);
-    const [seasonId, setSeasonId] = useState(currentSeason);
+    const [seasonId, setSeasonId] = useState(defaultSeason);
 
     const activeTheme = getSeasonConfig(seasonId);
     const weakContributorAnalysis = useMemo(
@@ -822,19 +694,19 @@ const AdminPage = ({
             <div className="min-h-[60vh] flex items-center justify-center px-4">
                 <Card className="w-full max-w-md space-y-6 p-8">
                     <div className="space-y-3 text-center">
-                        <Shield className="mx-auto h-12 w-12 text-rose-300" />
-                        <h2 className="text-xl font-black uppercase italic tracking-widest text-white">Administration</h2>
-                        <p className="text-sm text-slate-400">Utilise ton compte Google habituel. Aucun compte séparé à créer.</p>
+                        <Shield className="mx-auto h-12 w-12 text-rose-ink" />
+                        <h2 className="text-xl font-black uppercase italic tracking-widest text-fg">Administration</h2>
+                        <p className="text-sm text-muted">Utilise ton compte Google habituel. Aucun compte séparé à créer.</p>
                     </div>
 
                     {!adminConfigured && (
-                        <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-relaxed text-amber-200">
+                        <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-relaxed text-warn-ink">
                             L’accès administrateur n’est pas configuré sur ce déploiement. Renseigne ton adresse Google dans <code>VITE_ADMIN_EMAIL</code>.
                         </p>
                     )}
 
                     {currentUserEmail && !isAdmin && (
-                        <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-relaxed text-amber-200">
+                        <p className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-relaxed text-warn-ink">
                             Le compte {currentUserEmail} n’a pas accès à l’administration. Choisis l’adresse Google autorisée.
                         </p>
                     )}
@@ -855,7 +727,7 @@ const AdminPage = ({
                                     setAuthBusy(false);
                                 }
                             }}
-                            className="flex w-full items-center justify-center gap-3 rounded-xl bg-white py-4 font-bold text-slate-900 transition-colors hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-40"
+                            className="flex w-full items-center justify-center gap-3 rounded-xl bg-white py-4 font-bold text-zinc-900 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                             <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5">
                                 <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11c-.5 2.5-1.9 4.6-4 6v5h6.5c3.8-3.5 6.1-8.6 6.1-14.7Z" />
@@ -865,11 +737,11 @@ const AdminPage = ({
                             </svg>
                             {authBusy ? 'Connexion…' : 'Continuer avec Google'}
                         </button>
-                        {authError && <p role="alert" className="text-sm font-semibold text-red-300">{authError}</p>}
+                        {authError && <p role="alert" className="text-sm font-semibold text-danger-ink">{authError}</p>}
                     </div>
 
                     <div className="flex flex-col items-center gap-4">
-                        <button type="button" onClick={onBack} className="text-[10px] font-black uppercase text-slate-600 hover:text-white">
+                        <button type="button" onClick={onBack} className="text-[10px] font-black uppercase text-muted hover:text-fg">
                             Retour
                         </button>
                     </div>
@@ -887,15 +759,15 @@ const AdminPage = ({
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <button
                     onClick={onBack}
-                    className="flex items-center gap-2 text-slate-500 uppercase font-black text-[10px] hover:text-white transition-colors"
+                    className="flex items-center gap-2 text-muted uppercase font-black text-[10px] hover:text-fg transition-colors"
                 >
                     <ChevronLeft className="w-4 h-4" /> Retour
                 </button>
                 <div className="flex items-center gap-3">
-                    {adminEmail && <span className="text-xs text-slate-500">{adminEmail}</span>}
+                    {adminEmail && <span className="text-xs text-muted">{adminEmail}</span>}
                     <button
                         onClick={onAdminSignOut}
-                        className="flex items-center gap-2 rounded-lg border border-slate-800 px-3 py-2 text-[10px] font-black uppercase text-slate-400 transition-colors hover:border-rose-500/40 hover:text-rose-200"
+                        className="flex items-center gap-2 rounded-lg border border-slate-800 px-3 py-2 text-[10px] font-black uppercase text-muted transition-colors hover:border-rose-500/40 hover:text-rose-ink"
                     >
                         <LogOut className="h-3.5 w-3.5" /> Déconnexion
                     </button>
@@ -907,17 +779,17 @@ const AdminPage = ({
                     <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-3">
                             <SeasonBadge seasonId={seasonId} />
-                            <p className="text-[10px] uppercase tracking-[0.35em] font-black text-slate-500">
+                            <p className="text-[10px] uppercase tracking-[0.35em] font-black text-muted">
                                 Import saisonnier
                             </p>
                         </div>
-                        <h2 className="text-3xl font-black text-white italic uppercase">PANNEAU DE GESTION CLOUD</h2>
-                        <p className="text-slate-500 text-xs uppercase tracking-widest">
+                        <h1 className="text-3xl font-bold tracking-tight text-fg">Administration des archives</h1>
+                        <p className="text-muted text-xs uppercase tracking-widest">
                             {getSeasonConfig(seasonId).fullName} — Thème : {getSeasonConfig(seasonId).themeLabel}
                         </p>
                     </div>
 
-                    <div className="flex items-center gap-2 text-[10px] text-slate-500">
+                    <div className="flex items-center gap-2 text-[10px] text-muted">
                         <span className="uppercase font-black">Dernières VD analysées</span>
                         <input
                             type="number"
@@ -925,18 +797,18 @@ const AdminPage = ({
                             max={20}
                             value={vdCountForAnalysis}
                             onChange={(e) => setVdCountForAnalysis(Number(e.target.value) || 1)}
-                            className="w-16 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-slate-200 outline-none focus:border-cyan-500 text-right"
+                            className="w-16 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-fg outline-none focus:border-violet-500 text-right"
                         />
                     </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="flex flex-col gap-1.5">
-                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest px-1">Saison</label>
+                        <label className="text-[10px] font-black text-muted uppercase tracking-widest px-1">Saison</label>
                         <select
                             value={seasonId}
                             onChange={(e) => setSeasonId(e.target.value)}
-                            className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-white outline-none text-sm focus:border-cyan-500"
+                            className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-fg outline-none text-sm focus:border-violet-500"
                         >
                             {[...SEASON_IDS].reverse().map((id) => (
                                 <option key={id} value={id}>{SEASON_THEMES[id].fullName} — {SEASON_THEMES[id].themeLabel}</option>
@@ -945,33 +817,33 @@ const AdminPage = ({
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest px-1">Date de début</label>
+                        <label className="text-[10px] font-black text-muted uppercase tracking-widest px-1">Date de début</label>
                         <input
                             type="date"
                             value={startDate}
                             onChange={e => setStartDate(e.target.value)}
-                            className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-white outline-none text-sm focus:border-cyan-500"
+                            className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-fg outline-none text-sm focus:border-violet-500"
                         />
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest px-1">Date de fin</label>
+                        <label className="text-[10px] font-black text-muted uppercase tracking-widest px-1">Date de fin</label>
                         <input
                             type="date"
                             value={endDate}
                             onChange={e => setEndDate(e.target.value)}
-                            className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-white outline-none text-sm focus:border-cyan-500"
+                            className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-fg outline-none text-sm focus:border-violet-500"
                         />
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                        <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest px-1">Points guilde</label>
+                        <label className="text-[10px] font-black text-muted uppercase tracking-widest px-1">Points guilde</label>
                         <input
                             type="number"
                             placeholder="Points Totaux LogHorizon (auto si guild dans CSV)"
                             value={totalPoints}
                             onChange={e => setTotalPoints(e.target.value)}
-                            className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-white outline-none text-sm"
+                            className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-fg outline-none text-sm"
                         />
                     </div>
                 </div>
@@ -981,15 +853,15 @@ const AdminPage = ({
                     value={csvData}
                     onChange={e => setCsvData(e.target.value)}
                     placeholder={"guild,LogHorizon,1822608\nmember,Buer,150432"}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-white font-mono text-xs outline-none focus:border-cyan-500"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-fg font-mono text-xs outline-none focus:border-violet-500"
                 ></textarea>
 
                 {error && (
-                    <p className="text-red-500 text-xs font-bold uppercase">{error}</p>
+                    <p className="text-danger-ink text-xs font-bold uppercase">{error}</p>
                 )}
 
                 {success && (
-                    <p className="text-emerald-400 text-xs font-bold uppercase">{success}</p>
+                    <p className="text-success-ink text-xs font-bold uppercase">{success}</p>
                 )}
 
                 <button
@@ -1010,7 +882,7 @@ const AdminPage = ({
                             if (p.length < 3) return;
 
                             if (p[0] === 'guild') {
-                                guilds.push({ name: p[1], points: parseInt(p[2], 10), color: '#3b82f6' });
+                                guilds.push({ name: p[1], points: parseInt(p[2], 10), color: '#b675e8' });
                             } else if (p[0] === 'member') {
                                 const name = p[1];
                                 const points = parseInt(p[2], 10);
@@ -1049,7 +921,7 @@ const AdminPage = ({
                             ...g,
                             color: normalizeName(g.name) === 'loghorizon'
                                 ? theme.guildColor
-                                : (g.color || (index === 0 ? theme.guildColor : '#64748b'))
+                                : (g.color || (index === 0 ? theme.guildColor : '#9e80b2'))
                         }));
 
                         const payload = {
@@ -1084,25 +956,25 @@ const AdminPage = ({
                 <Card className="p-6 space-y-4">
                     <div className="flex items-center justify-between gap-4">
                         <div>
-                            <h3 className="text-sm font-black text-white uppercase tracking-widest">
+                            <h3 className="text-sm font-black text-fg uppercase tracking-widest">
                                 Plus faibles contributeurs
                             </h3>
-                            <p className="text-[10px] text-slate-500 uppercase font-black mt-1">
+                            <p className="text-[10px] text-muted uppercase font-black mt-1">
                                 Joueurs présents dans la dernière VD enregistrée
                             </p>
                         </div>
-                        <span className="text-[10px] text-slate-400 uppercase font-black text-right">
+                        <span className="text-[10px] text-muted uppercase font-black text-right">
                             {weakContributorAnalysis.totalSessions} VD prises en compte
                         </span>
                     </div>
 
-                    <p className="text-[10px] text-slate-500 uppercase font-black">
+                    <p className="text-[10px] text-muted uppercase font-black">
                         Dernière VD : {weakContributorAnalysis.latestSession.shortLabel || weakContributorAnalysis.latestSession.label}
                     </p>
 
                     <div className="overflow-x-auto">
                         <table className="w-full text-left text-xs">
-                            <thead className="bg-slate-950/50 text-slate-500 text-[9px] font-black uppercase tracking-widest font-mono">
+                            <thead className="bg-slate-950/50 text-muted text-[9px] font-black uppercase tracking-widest font-mono">
                             <tr>
                                 <th className="px-4 py-2">Membre</th>
                                 <th className="px-4 py-2">Saisons</th>
@@ -1113,7 +985,7 @@ const AdminPage = ({
                             <tbody className="divide-y divide-slate-800/50">
                             {weakContributorAnalysis.bottom5.map((m) => (
                                 <tr key={m.key}>
-                                    <td className="px-4 py-2 text-white font-bold uppercase italic">
+                                    <td className="px-4 py-2 text-fg font-bold uppercase italic">
                                         {m.name}
                                     </td>
                                     <td className="px-4 py-2">
@@ -1123,10 +995,10 @@ const AdminPage = ({
                                             ))}
                                         </div>
                                     </td>
-                                    <td className="px-4 py-2 text-right text-cyan-400 font-mono">
+                                    <td className="px-4 py-2 text-right text-accent-ink font-mono">
                                         {m.avgPct.toFixed(2)}%
                                     </td>
-                                    <td className="px-4 py-2 text-right text-slate-500 font-mono text-[11px]">
+                                    <td className="px-4 py-2 text-right text-muted font-mono text-[11px]">
                                         {m.count} / {weakContributorAnalysis.totalSessions} VD
                                     </td>
                                 </tr>
@@ -1141,15 +1013,15 @@ const AdminPage = ({
                 {filteredSessions.map(s => (
                     <div key={s.id} className="flex items-center justify-between p-4 bg-slate-900/50 border border-slate-800 rounded-xl">
                         <div className="space-y-1">
-                            <p className="text-white font-bold text-xs">{s.label}</p>
+                            <p className="text-fg font-bold text-xs">{s.label}</p>
                             <div className="flex items-center gap-2">
                                 <SeasonBadge seasonId={getSessionSeason(s)} />
-                                <span className="text-slate-500 text-[10px] uppercase tracking-widest font-black">
+                                <span className="text-muted text-[10px] uppercase tracking-widest font-black">
                                     {extractSessionSortKey(s)}
                                 </span>
                             </div>
                         </div>
-                        <button onClick={() => onDelete(s.id)} className="text-slate-600 hover:text-red-500">
+                        <button onClick={() => onDelete(s.id)} className="text-muted hover:text-danger-ink">
                             <Trash2 className="w-4 h-4" />
                         </button>
                     </div>
@@ -1168,10 +1040,10 @@ const StatsPage = ({ sessionId, sessions, onBack, onSelectPlayer }) => {
     const totalLog = data.guilds.find(g => normalizeName(g.name) === 'loghorizon')?.points || data.totalPointsLog || 0;
 
     return (
-        <div className="space-y-8 py-8 px-4 animate-in fade-in">
+        <div className="space-y-8 px-4 py-8 md:px-8">
             <button
                 onClick={onBack}
-                className="flex items-center gap-2 text-slate-500 hover:text-white uppercase font-black text-[10px] tracking-widest"
+                className="flex items-center gap-2 text-muted hover:text-fg uppercase font-black text-[10px] tracking-widest"
             >
                 <ChevronLeft className="w-5 h-5" /> Retour
             </button>
@@ -1183,43 +1055,43 @@ const StatsPage = ({ sessionId, sessions, onBack, onSelectPlayer }) => {
                         Résultats de session
                     </p>
                 </div>
-                <h2 className="text-3xl font-black text-white uppercase italic tracking-tighter">{data.label}</h2>
-                <p className="text-slate-400 text-sm">{theme.fullName}</p>
-                <p className="text-slate-600 text-xs uppercase tracking-widest">Thème : {theme.themeLabel}</p>
+                <h1 className="text-3xl font-bold tracking-tight text-fg">{data.label}</h1>
+                <p className="text-muted text-sm">{theme.fullName}</p>
+                <p className="text-muted text-xs uppercase tracking-widest">Thème : {theme.themeLabel}</p>
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
                 <Card className={`p-4 bg-gradient-to-br ${theme.panelGradient}`}>
-                    <p className="text-slate-500 text-[8px] uppercase font-black">Score guilde</p>
-                    <p className="text-xl md:text-3xl font-black text-white italic tracking-tighter">{totalLog.toLocaleString()}</p>
+                    <p className="text-muted text-[8px] uppercase font-black">Score guilde</p>
+                    <p className="text-xl md:text-3xl font-black text-fg italic tracking-tighter">{totalLog.toLocaleString()}</p>
                 </Card>
 
                 <Card className={`p-4 ${theme.softBg}`}>
-                    <p className="text-slate-500 text-[8px] uppercase font-black">MVP</p>
-                    <p className="text-xl md:text-3xl font-black text-white uppercase italic truncate tracking-tighter">{data.members[0]?.name}</p>
+                    <p className="text-muted text-[8px] uppercase font-black">MVP</p>
+                    <p className="text-xl md:text-3xl font-black text-fg uppercase italic truncate tracking-tighter">{data.members[0]?.name}</p>
                 </Card>
 
-                <Card className="p-4 bg-sky-500/10">
-                    <p className="text-slate-500 text-[8px] uppercase font-black">Membres</p>
-                    <p className="text-xl md:text-3xl font-black text-white italic">{data.members.length}</p>
+                <Card className="p-4 bg-violet-500/10">
+                    <p className="text-muted text-[8px] uppercase font-black">Membres</p>
+                    <p className="text-xl md:text-3xl font-black text-fg italic">{data.members.length}</p>
                 </Card>
 
                 <Card className="p-4 bg-fuchsia-500/10">
-                    <p className="text-slate-500 text-[8px] uppercase font-black">Saison</p>
+                    <p className="text-muted text-[8px] uppercase font-black">Saison</p>
                     <p className={`text-xl md:text-3xl font-black italic ${theme.primaryText}`}>{theme.short}</p>
                 </Card>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                 <Card className="p-6 md:p-8">
-                    <h3 className="text-xl font-black text-white uppercase italic mb-8 flex items-center gap-2">
+                    <h3 className="text-xl font-black text-fg uppercase italic mb-8 flex items-center gap-2">
                         <BarChart3 className={`w-5 h-5 ${theme.primaryText}`} /> Puissance guildes
                     </h3>
                     <div className="h-[350px]">
-                        <ResponsiveContainer width="100%" height="100%">
+                        <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                             <BarChart data={data.guilds} layout="vertical" margin={{ left: -10 }}>
                                 <XAxis type="number" hide />
-                                <YAxis dataKey="name" type="category" stroke="#475569" fontSize={10} width={90} />
+                                <YAxis dataKey="name" type="category" stroke="var(--lh-muted)" fontSize={10} width={90} />
                                 <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(255,255,255,0.02)' }} />
                                 <Bar dataKey="points" radius={[0, 4, 4, 0]} barSize={25}>
                                     {data.guilds.map((e, i) => (
@@ -1232,11 +1104,11 @@ const StatsPage = ({ sessionId, sessions, onBack, onSelectPlayer }) => {
                 </Card>
 
                 <Card className="p-6 md:p-8">
-                    <h3 className="text-xl font-black text-white uppercase italic mb-8 flex items-center gap-2">
+                    <h3 className="text-xl font-black text-fg uppercase italic mb-8 flex items-center gap-2">
                         <Zap className={`w-5 h-5 ${theme.primaryText}`} /> Parts membres
                     </h3>
                     <div className="h-[350px]">
-                        <ResponsiveContainer width="100%" height="100%">
+                        <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                             <PieChart>
                                 <Pie
                                     data={data.members}
@@ -1252,7 +1124,7 @@ const StatsPage = ({ sessionId, sessions, onBack, onSelectPlayer }) => {
                                         <Cell
                                             key={`p-${i}`}
                                             fill={MEMBER_COLORS[i % MEMBER_COLORS.length]}
-                                            stroke="#020203"
+                                            stroke="var(--lh-panel)"
                                             strokeWidth={2}
                                             className="hover:scale-105 transition-transform"
                                         />
@@ -1269,7 +1141,7 @@ const StatsPage = ({ sessionId, sessions, onBack, onSelectPlayer }) => {
 
             <Card className="overflow-x-auto shadow-2xl">
                 <table className="w-full text-left">
-                    <thead className="bg-slate-950/50 text-slate-500 text-[9px] font-black uppercase tracking-widest font-mono">
+                    <thead className="bg-slate-950/50 text-muted text-[9px] font-black uppercase tracking-widest font-mono">
                     <tr>
                         <th className="px-6 py-4">Rang</th>
                         <th className="px-6 py-4">Membre</th>
@@ -1279,26 +1151,26 @@ const StatsPage = ({ sessionId, sessions, onBack, onSelectPlayer }) => {
                     </thead>
                     <tbody className="divide-y divide-slate-800/50 text-xs">
                     {data.members.map((m, i) => (
-                        <tr key={m.name} className="hover:bg-cyan-600/5 transition-colors group">
+                        <tr key={m.name} className="hover:bg-violet-600/5 transition-colors group">
                             <td className="px-6 py-4">
                                 <span
                                     className={`w-7 h-7 rounded flex items-center justify-center font-black ${
-                                        i < 3 ? `${theme.buttonClass}` : 'bg-slate-800 text-slate-500'
+                                        i < 3 ? `${theme.buttonClass}` : 'bg-slate-800 text-muted'
                                     }`}
                                 >
                                     {i + 1}
                                 </span>
                             </td>
                             <td
-                                className="px-6 py-4 text-white font-black uppercase italic group-hover:text-cyan-400 cursor-pointer"
+                                className="px-6 py-4 text-fg font-black uppercase italic group-hover:text-accent-ink cursor-pointer"
                                 onClick={() => onSelectPlayer && onSelectPlayer(m.name)}
                             >
                                 {m.name}
                             </td>
-                            <td className="px-8 py-4 text-right text-cyan-400 font-mono font-black">
+                            <td className="px-8 py-4 text-right text-accent-ink font-mono font-black">
                                 {m.value}%
                             </td>
-                            <td className="px-8 py-4 text-right text-slate-500 font-mono italic">
+                            <td className="px-8 py-4 text-right text-muted font-mono italic">
                                 {(m.points || Math.round((data.totalPointsLog * m.value) / 100)).toLocaleString()}{' '}
                                 <span className="text-[8px] opacity-40 uppercase ml-1">Pts</span>
                             </td>
@@ -1316,49 +1188,34 @@ const HallOfFamePage = ({ hallData, onBack, onSelectPlayer, hofFilter, setHofFil
     const { hallOfFame, records } = currentStats;
     const top10 = hallOfFame.slice(0, 10);
     const absoluteRecord = records[0];
-    const theme = getSeasonConfig(hofFilter === 'all' ? CURRENT_SEASON : hofFilter);
+    const theme = getSeasonConfig(hofFilter === 'all' ? LATEST_ARCHIVED_SEASON : hofFilter);
 
     return (
-        <div className="space-y-8 py-8 px-4">
+        <div className="lh-page space-y-6">
             <button
                 onClick={onBack}
-                className="flex items-center gap-2 text-slate-500 hover:text-white uppercase font-black text-[10px] tracking-widest"
+                className="flex items-center gap-2 text-muted hover:text-fg uppercase font-black text-[10px] tracking-widest"
             >
                 <ChevronLeft className="w-5 h-5" /> Retour
             </button>
 
-            <div className={`border-l-4 ${theme.strongBorder} pl-4 space-y-3`}>
-                <div className="flex flex-wrap items-center gap-3">
-                    <p className={`text-[10px] uppercase font-black tracking-[0.35em] ${theme.primaryText}`}>
-                        Légendes de Log Horizon
-                    </p>
+            <header className="lh-page-heading">
+                <div><h1>Classement des membres</h1>
+                    <p className="mt-1 text-sm text-muted">{hofFilter === 'all' ? 'Toutes les saisons' : theme.fullName}</p>
                 </div>
-                <h2 className="text-3xl font-black text-white uppercase italic tracking-tighter">
-                    Hall of Fame
-                </h2>
-                <p className="text-slate-400 text-sm">
-                    {hofFilter === 'all'
-                        ? 'Classement cumulé toutes saisons'
-                        : `Classement cumulé ${getSeasonConfig(hofFilter).fullName}`}
-                </p>
-                {hofFilter !== 'all' && (
-                    <p className="text-slate-600 text-xs uppercase tracking-widest">
-                        Thème : {getSeasonConfig(hofFilter).themeLabel}
-                    </p>
-                )}
                 <SmallFilterTabs items={HOF_FILTERS} value={hofFilter} onChange={setHofFilter} />
-            </div>
+            </header>
 
             {absoluteRecord && (
-                <Card className={`p-6 bg-gradient-to-r ${theme.panelGradient} flex items-center justify-between`}>
+                <Card className="p-5 flex items-center justify-between">
                     <div>
-                        <p className="text-[10px] uppercase font-black text-slate-400 tracking-widest">
+                        <p className="text-[10px] uppercase font-black text-muted tracking-widest">
                             Record absolu
                         </p>
-                        <p className="text-2xl md:text-3xl font-black text-white uppercase italic">
+                        <p className="text-2xl font-bold text-fg">
                             {absoluteRecord.name}
                         </p>
-                        <p className="text-slate-400 text-xs">
+                        <p className="text-muted text-xs">
                             {absoluteRecord.value}% sur {absoluteRecord.label}
                         </p>
                     </div>
@@ -1368,16 +1225,16 @@ const HallOfFamePage = ({ hallData, onBack, onSelectPlayer, hofFilter, setHofFil
 
             <Card className="overflow-hidden">
                 <div className="p-6 flex items-center justify-between">
-                    <h3 className="text-xl font-black text-white uppercase italic flex items-center gap-2">
+                    <h2 className="text-xl font-bold text-fg flex items-center gap-2">
                         <Trophy className={`w-5 h-5 ${theme.primaryText}`} />
-                        Top 10 accumulé
-                    </h3>
+                        Top 10 par score cumulé
+                    </h2>
                     {hofFilter !== 'all' && <SeasonBadge seasonId={hofFilter} />}
                 </div>
 
                 <div className="overflow-x-auto">
-                    <table className="w-full text-left">
-                        <thead className="bg-slate-950/50 text-slate-500 text-[9px] font-black uppercase tracking-widest font-mono">
+                    <table className="lh-ranking w-full text-left">
+                        <thead className="bg-slate-950/50 text-muted text-xs font-semibold">
                         <tr>
                             <th className="px-6 py-4">Rang</th>
                             <th className="px-6 py-4">Membre</th>
@@ -1386,28 +1243,25 @@ const HallOfFamePage = ({ hallData, onBack, onSelectPlayer, hofFilter, setHofFil
                             <th className="px-8 py-4">Saisons</th>
                         </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-800/50 text-xs">
+                        <tbody className="divide-y divide-slate-800/50 text-sm">
                         {top10.map((m, i) => (
-                            <tr key={m.key} className="hover:bg-cyan-600/5 transition-colors group">
+                            <tr key={m.key} className="hover:bg-violet-600/5 transition-colors group">
                                 <td className="px-6 py-4">
                                     <span
-                                        className={`w-7 h-7 rounded flex items-center justify-center font-black ${
-                                            i < 3 ? `${theme.buttonClass}` : 'bg-slate-800 text-slate-500'
+                                        className={`w-7 h-7 rounded flex items-center justify-center font-bold ${
+                                            i < 3 ? 'bg-violet-400/20 text-accent-ink' : 'bg-slate-800 text-muted'
                                         }`}
                                     >
                                         {i + 1}
                                     </span>
                                 </td>
-                                <td
-                                    className="px-6 py-4 text-white font-black uppercase italic group-hover:text-cyan-400 cursor-pointer"
-                                    onClick={() => onSelectPlayer && onSelectPlayer(m.name)}
-                                >
-                                    {m.name}
+                                <td className="px-6 py-4 text-fg font-semibold">
+                                    <button type="button" className="text-left hover:text-accent-ink hover:underline" onClick={() => onSelectPlayer?.(m.name)}>{m.name}</button>
                                 </td>
-                                <td className="px-8 py-4 text-right text-cyan-400 font-mono font-black">
-                                    {(m.totalPoints || 0).toLocaleString()} pts
+                                <td className="px-8 py-4 text-right text-accent-ink tabular-nums font-bold">
+                                    {formatScore(m.totalPoints || 0)} pts
                                 </td>
-                                <td className="px-8 py-4 text-right text-slate-500 font-mono">
+                                <td className="px-8 py-4 text-right text-muted font-mono">
                                     {m.history.length}
                                 </td>
                                 <td className="px-8 py-4">
@@ -1472,47 +1326,47 @@ const PlayerProfilePage = ({ playerName, hallData, onBack }) => {
     const visibleFilterItems = PROFILE_FILTERS.filter((filter) => filter.id !== 'compare' || compareEligible);
 
     return (
-        <div className="space-y-8 py-8 px-4">
+        <div className="space-y-8 px-4 py-8 md:px-8">
             <button
                 onClick={onBack}
-                className="flex items-center gap-2 text-slate-500 hover:text-white uppercase font-black text-[10px] tracking-widest"
+                className="flex items-center gap-2 text-muted hover:text-fg uppercase font-black text-[10px] tracking-widest"
             >
                 <ChevronLeft className="w-5 h-5" /> Retour
             </button>
 
             <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-                <div className="border-l-4 border-cyan-500 pl-4 space-y-3">
+                <div className="border-l-4 border-violet-500 pl-4 space-y-3">
                     <div className="flex flex-wrap items-center gap-2">
                         {seasonsPlayed.map((season) => (
                             <SeasonBadge key={season} seasonId={season} />
                         ))}
                     </div>
                     <div>
-                        <p className="text-[10px] uppercase font-black text-slate-400 tracking-widest mb-2">
+                        <p className="text-[10px] uppercase font-black text-muted tracking-widest mb-2">
                             Profil joueur
                         </p>
-                        <h2 className="text-3xl font-black text-white uppercase italic tracking-tighter">
+                        <h1 className="text-3xl font-bold tracking-tight text-fg">
                             {player.name}
-                        </h2>
+                        </h1>
                     </div>
                     <SmallFilterTabs items={visibleFilterItems} value={profileFilter} onChange={setProfileFilter} />
                 </div>
 
                 <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
                     <Card className="px-4 py-3">
-                        <p className="text-[8px] uppercase font-black text-slate-500">
+                        <p className="text-[8px] uppercase font-black text-muted">
                             {isCompare ? 'Saisons comparées' : 'Sessions visibles'}
                         </p>
-                        <p className="text-lg font-black text-white text-right">
+                        <p className="text-lg font-black text-fg text-right">
                             {isCompare ? seasonComparisons.length : filteredHistory.length}
                         </p>
                     </Card>
 
                     <Card className="px-4 py-3">
-                        <p className="text-[8px] uppercase font-black text-slate-500">
+                        <p className="text-[8px] uppercase font-black text-muted">
                             {isCompare ? 'Moyenne par saison' : '% cumulé visible'}
                         </p>
-                        <p className="text-lg font-black text-cyan-400 text-right">
+                        <p className="text-lg font-black text-accent-ink text-right">
                             {isCompare
                                 ? `${averageSeasonPct.toFixed(1)}%`
                                 : `${filteredHistory.reduce((sum, h) => sum + h.value, 0).toFixed(1)}%`}
@@ -1520,21 +1374,21 @@ const PlayerProfilePage = ({ playerName, hallData, onBack }) => {
                     </Card>
 
                     <Card className="px-4 py-3">
-                        <p className="text-[8px] uppercase font-black text-slate-500">
+                        <p className="text-[8px] uppercase font-black text-muted">
                             {isCompare ? 'Points cumulés' : 'Points visibles'}
                         </p>
-                        <p className="text-lg font-black text-fuchsia-400 text-right">
+                        <p className="text-lg font-black text-accent-ink text-right">
                             {totalPoints.toLocaleString()}
                         </p>
                     </Card>
 
                     <Card className="px-4 py-3">
-                        <p className="text-[8px] uppercase font-black text-slate-500">
+                        <p className="text-[8px] uppercase font-black text-muted">
                             {isCompare ? 'Meilleure moyenne' : 'Tendance 5 dernières'}
                         </p>
                         <p
                             className={`text-lg font-black text-right ${
-                                isCompare || trend >= 0 ? 'text-emerald-400' : 'text-red-400'
+                                isCompare || trend >= 0 ? 'text-success-ink' : 'text-danger-ink'
                             }`}
                         >
                             {isCompare
@@ -1547,11 +1401,11 @@ const PlayerProfilePage = ({ playerName, hallData, onBack }) => {
 
             <Card className="p-6 md:p-8">
                 <div className="flex items-center justify-between gap-4 mb-6">
-                    <h3 className="text-xl font-black text-white uppercase italic flex items-center gap-2">
-                        <BarChart3 className="w-5 h-5 text-cyan-400" />
+                    <h3 className="text-xl font-black text-fg uppercase italic flex items-center gap-2">
+                        <BarChart3 className="w-5 h-5 text-accent-ink" />
                         {isCompare ? 'Comparaison entre les saisons' : 'Progression sur les sessions'}
                     </h3>
-                    <div className="text-[10px] uppercase tracking-[0.3em] font-black text-slate-500">
+                    <div className="text-[10px] uppercase tracking-[0.3em] font-black text-muted">
                         {isCompare
                             ? 'Moyennes par saison'
                             : profileFilter === 'all'
@@ -1561,24 +1415,24 @@ const PlayerProfilePage = ({ playerName, hallData, onBack }) => {
                 </div>
 
                 <div className="h-[350px]">
-                    <ResponsiveContainer width="100%" height="100%">
+                    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                         <LineChart data={chartData} margin={{ left: -20 }}>
-                            <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                            <XAxis dataKey="name" stroke="#475569" fontSize={10} />
-                            <YAxis yAxisId="left" stroke="#22d3ee" fontSize={10} />
-                            <YAxis yAxisId="right" orientation="right" stroke="#d946ef" fontSize={10} />
+                            <CartesianGrid strokeDasharray="3 3" stroke="var(--lh-line)" />
+                            <XAxis dataKey="name" stroke="var(--lh-muted)" fontSize={10} />
+                            <YAxis yAxisId="left" stroke="var(--lh-accent-ink)" fontSize={10} />
+                            <YAxis yAxisId="right" orientation="right" stroke="var(--lh-rose-ink)" fontSize={10} />
                             <Tooltip
                                 content={({ active, payload, label }) => {
                                     if (!active || !payload || !payload.length) return null;
                                     return (
-                                        <div className="bg-slate-950/95 border-2 border-cyan-500/50 p-3 rounded-xl shadow-2xl backdrop-blur-md z-50">
-                                            <p className="text-white font-black uppercase italic tracking-wider text-xs mb-1">
+                                        <div className="bg-slate-950/95 border-2 border-violet-500/50 p-3 rounded-xl shadow-2xl backdrop-blur-md z-50">
+                                            <p className="text-fg font-black uppercase italic tracking-wider text-xs mb-1">
                                                 {label}
                                             </p>
                                             {payload.map((entry) => (
                                                 <p
                                                     key={entry.dataKey}
-                                                    className="text-xs text-slate-200 font-mono"
+                                                    className="text-xs text-fg font-mono"
                                                 >
                                                     {entry.dataKey === 'percent'
                                                         ? `${isCompare ? 'Moyenne de contribution' : 'Part de la session'} : ${entry.value}%`
@@ -1594,7 +1448,7 @@ const PlayerProfilePage = ({ playerName, hallData, onBack }) => {
                                 yAxisId="left"
                                 type="monotone"
                                 dataKey="percent"
-                                stroke="#22d3ee"
+                                stroke="var(--lh-accent-ink)"
                                 strokeWidth={2}
                                 dot={{ r: 3 }}
                                 name={isCompare ? 'Contribution moyenne' : '% de la session'}
@@ -1603,7 +1457,7 @@ const PlayerProfilePage = ({ playerName, hallData, onBack }) => {
                                 yAxisId="right"
                                 type="monotone"
                                 dataKey="estimatedPoints"
-                                stroke="#d946ef"
+                                stroke="var(--lh-rose-ink)"
                                 strokeWidth={2}
                                 dot={{ r: 3 }}
                                 name={isCompare ? 'Points cumulés' : 'Part du score guilde'}
@@ -1615,13 +1469,13 @@ const PlayerProfilePage = ({ playerName, hallData, onBack }) => {
 
             <Card className="overflow-hidden">
                 <div className="p-4 border-b border-slate-800">
-                    <p className="text-[10px] uppercase font-black text-slate-500 tracking-widest">
+                    <p className="text-[10px] uppercase font-black text-muted tracking-widest">
                         {isCompare ? 'Détail par saison' : 'Historique détaillé'}
                     </p>
                 </div>
                 <div className="overflow-x-auto">
                     <table className="w-full text-left">
-                        <thead className="bg-slate-950/50 text-slate-500 text-[9px] font-black uppercase tracking-widest font-mono">
+                        <thead className="bg-slate-950/50 text-muted text-[9px] font-black uppercase tracking-widest font-mono">
                         {isCompare ? (
                             <tr>
                                 <th className="px-6 py-3">Saison</th>
@@ -1642,26 +1496,26 @@ const PlayerProfilePage = ({ playerName, hallData, onBack }) => {
                         <tbody className="divide-y divide-slate-800/50 text-xs">
                         {isCompare ? (
                             seasonComparisons.map((season) => (
-                                <tr key={season.season} className="hover:bg-cyan-600/5">
+                                <tr key={season.season} className="hover:bg-violet-600/5">
                                     <td className="px-6 py-3"><SeasonBadge seasonId={season.season} /></td>
-                                    <td className="px-6 py-3 text-right text-slate-300 font-mono">{season.sessionCount}</td>
-                                    <td className="px-6 py-3 text-right text-cyan-400 font-mono">{season.averagePct.toFixed(1)}%</td>
-                                    <td className="px-6 py-3 text-white">
+                                    <td className="px-6 py-3 text-right text-fg font-mono">{season.sessionCount}</td>
+                                    <td className="px-6 py-3 text-right text-accent-ink font-mono">{season.averagePct.toFixed(1)}%</td>
+                                    <td className="px-6 py-3 text-fg">
                                         {season.bestSession.label}
-                                        <span className="ml-2 text-slate-500 font-mono">{season.bestSession.value}%</span>
+                                        <span className="ml-2 text-muted font-mono">{season.bestSession.value}%</span>
                                     </td>
-                                    <td className="px-6 py-3 text-right text-slate-400 font-mono">
+                                    <td className="px-6 py-3 text-right text-muted font-mono">
                                         {season.totalPoints.toLocaleString()} <span className="text-[8px] uppercase opacity-40">Pts</span>
                                     </td>
                                 </tr>
                             ))
                         ) : (
                             filteredHistory.map((h) => (
-                                <tr key={h.sessionId} className="hover:bg-cyan-600/5">
-                                    <td className="px-6 py-3 text-white">{h.label}</td>
+                                <tr key={h.sessionId} className="hover:bg-violet-600/5">
+                                    <td className="px-6 py-3 text-fg">{h.label}</td>
                                     <td className="px-6 py-3"><SeasonBadge seasonId={h.season} /></td>
-                                    <td className="px-6 py-3 text-right text-cyan-400 font-mono">{h.value}%</td>
-                                    <td className="px-6 py-3 text-right text-slate-400 font-mono">
+                                    <td className="px-6 py-3 text-right text-accent-ink font-mono">{h.value}%</td>
+                                    <td className="px-6 py-3 text-right text-muted font-mono">
                                         {getHistoryPoints(h).toLocaleString()} <span className="text-[8px] uppercase opacity-40">Pts</span>
                                     </td>
                                 </tr>
@@ -1677,15 +1531,58 @@ const PlayerProfilePage = ({ playerName, hallData, onBack }) => {
 
 // --- APP ---
 export default function App() {
+    const [lightTheme, setLightTheme] = useState(() => document.documentElement.dataset.theme === 'light');
+
+    useEffect(() => {
+        const root = document.documentElement;
+        const theme = lightTheme ? 'light' : 'dark';
+        root.dataset.theme = theme;
+        const canvas = getComputedStyle(root).getPropertyValue('--lh-canvas').trim();
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', canvas);
+        try {
+            localStorage.setItem('archives-vd-theme', theme);
+        } catch {
+            // Switching themes works for the current page without storage.
+        }
+    }, [lightTheme]);
+
     const [view, setView] = useState('home');
+    useEffect(() => {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+    }, [view]);
     const [previousView, setPreviousView] = useState('home');
     const [selectedId, setSelectedId] = useState(null);
     const [selectedPlayer, setSelectedPlayer] = useState(null);
     const [sessions, setSessions] = useState({});
     const [user, setUser] = useState(null);
     const [dataConnected, setDataConnected] = useState(false);
-    const [selectedSeason, setSelectedSeason] = useState(CURRENT_SEASON);
+    const [selectedSeason, setSelectedSeason] = useState(LATEST_ARCHIVED_SEASON);
     const [hofFilter, setHofFilter] = useState('all');
+    const [discordAuthError, setDiscordAuthError] = useState('');
+
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.hash.slice(1));
+        const token = params.get('discord_token');
+        const error = params.get('discord_error');
+        if (!token && !error) return;
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        queueMicrotask(() => {
+            setView('coach');
+            if (error) {
+                const messages = {
+                    missing_role: 'Le rôle Membre est nécessaire pour accéder au coach.',
+                    not_member: 'Ton compte Discord ne fait pas partie de LogHorizon.',
+                    invalid_state: 'La tentative de connexion a expiré. Relance-la depuis le coach.',
+                    discord_token_exchange_failed: 'Discord a refusé l’échange du code de connexion (discord_token_exchange_failed).',
+                    discord_profile_lookup_failed: 'La lecture du profil ou du rôle Discord a échoué (discord_profile_lookup_failed).',
+                    firebase_token_signing_failed: 'Le serveur n’a pas pu signer la session Firebase (firebase_token_signing_failed).',
+                };
+                setDiscordAuthError(Object.hasOwn(messages, error) ? messages[error] : 'Le serveur de connexion Discord a renvoyé une erreur.');
+                return;
+            }
+            signInWithCustomToken(auth, token).catch(() => setDiscordAuthError('Session Discord non créée. Réessaie.'));
+        });
+    }, []);
 
     useEffect(() => {
         const unsubscribe = onAuthStateChanged(auth, setUser);
@@ -1710,8 +1607,8 @@ export default function App() {
     }, []);
 
     const sessionInsight = useMemo(
-        () => getSessionInsight(sessions, selectedSeason),
-        [sessions, selectedSeason]
+        () => getSessionInsight(sessions),
+        [sessions]
     );
 
     const allHallData = useMemo(() => {
@@ -1743,7 +1640,7 @@ export default function App() {
         if (!isAdmin) return;
         try {
             await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'sessions', s.id), s);
-            setSelectedSeason(s.season || CURRENT_SEASON);
+            setSelectedSeason(s.season || LATEST_ARCHIVED_SEASON);
             setView('home');
         } catch (err) {
             console.error("Import error:", err);
@@ -1773,48 +1670,41 @@ export default function App() {
     };
 
     return (
-        <div className="min-h-screen bg-[#020203] text-slate-200 selection:bg-cyan-500 pb-10 font-sans">
-            <nav className="border-b border-slate-900 bg-slate-950/90 backdrop-blur-xl sticky top-0 z-50">
-                <div className="max-w-7xl mx-auto px-6 min-h-16 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-                    <div
-                        className="flex items-center gap-3 cursor-pointer group"
-                        onClick={() => setView('home')}
-                    >
-                        <div className="bg-cyan-500 p-1.5 rounded-xl shadow-[0_0_20px_rgba(34,211,238,0.35)] group-hover:rotate-6 transition-transform">
-                            <Sword className="w-5 h-5 text-slate-950" />
-                        </div>
-                        <div>
-                            <span className="block font-black text-xl tracking-tighter uppercase italic leading-none text-white">
-                                LOG HORIZON
-                            </span>
-                            <span className="block text-[8px] font-black uppercase tracking-widest text-cyan-400 leading-none mt-1">
-                                Archives multi-saisons
-                            </span>
-                        </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-4 justify-between md:justify-end">
-                        <PlayerSearch
-                            allMembers={allMembersList}
-                            hasStats={!!allHallData?.all}
-                            onSelectPlayer={openPlayer}
-                        />
-
-                        <div className="flex items-center gap-3">
-                            <SeasonBadge seasonId={selectedSeason === 'all' ? CURRENT_SEASON : selectedSeason} />
-                            <div
-                                title={dataConnected ? 'Archives synchronisées' : 'Connexion aux archives indisponible'}
-                                className={`h-2.5 w-2.5 rounded-full ${dataConnected
-                                    ? 'bg-green-500 shadow-[0_0_10px_rgba(34,197,94,0.5)]'
-                                    : 'bg-red-500'
-                                }`}
-                            />
-                        </div>
+        <div className="lh-shell">
+            <header className="lh-top">
+                <div className="lh-top-inner">
+                    <button type="button" className="lh-brand" onClick={() => setView('home')} aria-label="LogHorizon, accueil des archives">
+                        <span className="lh-brand-mark"><Sword size={21} aria-hidden="true" /></span>
+                        <span><strong>LogHorizon</strong><small>Slayer Legend</small></span>
+                    </button>
+                    <nav aria-label="Navigation principale" className="lh-nav">
+                        {[
+                            ['home', 'Archives', Layers3],
+                            ['hall', 'Classement', Trophy],
+                            ['coach', 'Coach', Bot],
+                        ].map(([id, label, Icon]) => <button key={id} type="button"
+                            aria-current={(view === id || (id === 'home' && view === 'stats') || (id === 'hall' && view === 'player')) ? 'page' : undefined}
+                            onClick={() => { if (id === 'hall') setPreviousView('home'); setView(id); }}>
+                            {React.createElement(Icon, { size: 17, 'aria-hidden': true })}<span>{label}</span>
+                        </button>)}
+                    </nav>
+                    <div className="lh-top-tools">
+                        <PlayerSearch allMembers={allMembersList} hasStats={!!allHallData?.all} onSelectPlayer={openPlayer} />
+                        <button type="button" className="lh-icon-button" aria-label="Thème clair" aria-pressed={lightTheme}
+                            title={lightTheme ? 'Passer au thème sombre' : 'Passer au thème clair'} onClick={() => setLightTheme((current) => !current)}>
+                            {lightTheme ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
+                        </button>
+                        <button type="button" className="lh-icon-button" aria-label="Administration" title="Administration" aria-current={view === 'admin' ? 'page' : undefined} onClick={() => setView('admin')}><Lock size={17} aria-hidden="true" /></button>
                     </div>
                 </div>
-            </nav>
+            </header>
 
-            <main className="max-w-7xl mx-auto">
+            <main className="lh-main">
+                {view === 'hall' && !allHallData && <div className="lh-panel mx-4 my-8 p-6"><h1 className="text-xl font-bold text-fg">Classement</h1><p role="status" className="mt-2 text-fg">{dataConnected ? 'Aucun résultat à afficher.' : 'Les archives du classement sont indisponibles.'}</p></div>}
+                {view === 'coach' && (
+                    <CoachPage user={user} isAdmin={isAdmin} onUserChange={setUser} discordAuthError={discordAuthError} />
+                )}
+
                 {view === 'home' && (
                     <HomePage
                         sessions={sessions}
@@ -1824,11 +1714,6 @@ export default function App() {
                             setSelectedId(id);
                             setPreviousView('home');
                             setView('stats');
-                        }}
-                        onOpenAdmin={() => setView('admin')}
-                        onOpenHall={() => {
-                            setPreviousView('home');
-                            setView('hall');
                         }}
                         sessionInsight={sessionInsight}
                     />
@@ -1849,7 +1734,7 @@ export default function App() {
                         onImport={handleImport}
                         onDelete={handleDelete}
                         onBack={() => setView('home')}
-                        currentSeason={CURRENT_SEASON}
+                        defaultSeason={LATEST_ARCHIVED_SEASON}
                         isAdmin={isAdmin}
                         adminEmail={user?.email}
                         currentUserEmail={user?.email}
