@@ -335,6 +335,10 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                 setMessage('Limite d’utilisation de l’IA atteinte. Les fiches restent accessibles ci-dessous.');
                 return;
             }
+            if (response.status === 401 || response.status === 403) {
+                setMessage('Le service IA ne reconnaît pas cette session. Reconnecte-toi au coach pour réessayer.');
+                return;
+            }
             if (!response.ok) throw new Error('Coach indisponible');
             const result = await response.json();
             if (controller.signal.aborted) return;
@@ -459,7 +463,7 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                     {aiTurns.map(({ question: asked, answer, sources }, index) => <article key={`${index}-${asked}`} className="rounded-xl border border-slate-700 p-3 text-sm text-fg">
                         <h3 className="mb-2 font-semibold">{asked}</h3>
                         <p className="whitespace-pre-wrap">{answer}</p>
-                        {sources.map((guide, number) => guide && <details key={guide.id} className="mt-2">
+                        {sources.map((guide, number) => guide && answer.includes(`[${number + 1}]`) && <details key={guide.id} className="mt-2">
                             <summary className="cursor-pointer text-accent-ink">[{number + 1}] {guide.title}</summary>
                             <AdviceCard guide={guide} conflicts={conflicts} stage={progress.stage} />
                         </details>)}
