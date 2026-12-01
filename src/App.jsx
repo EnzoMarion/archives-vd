@@ -21,6 +21,7 @@ import Season5RecipeBook from './components/Season5RecipeBook.jsx';
 import CoachPage from './CoachPage.jsx';
 import AdminPlayerProgress from './components/AdminPlayerProgress.jsx';
 import AdminCoachFeedback from './components/AdminCoachFeedback.jsx';
+import { GuildPromotionStats } from './components/PromotionProgress.jsx';
 import OrbitBackdrop from './components/OrbitBackdrop.jsx';
 
 // --- CONFIG FIREBASE ---
@@ -755,10 +756,12 @@ const AdminPage = ({
                 <button type="button" aria-current={adminSection === 'archives' ? 'page' : undefined} onClick={() => setAdminSection('archives')}>Archives VD</button>
                 <button type="button" aria-current={adminSection === 'players' ? 'page' : undefined} onClick={() => setAdminSection('players')}>Suivi des joueurs</button>
                 <button type="button" aria-current={adminSection === 'reports' ? 'page' : undefined} onClick={() => setAdminSection('reports')}>Questions sans réponse</button>
+                <button type="button" aria-current={adminSection === 'attempts' ? 'page' : undefined} onClick={() => setAdminSection('attempts')}>Essais de promotion</button>
             </nav>
 
             {adminSection === 'players' ? <AdminPlayerProgress db={db} appId={appId} />
-                : adminSection === 'reports' ? <AdminCoachFeedback db={db} appId={appId} onCreateGuide={onCreateReportGuide} /> : <>
+                : adminSection === 'reports' ? <AdminCoachFeedback db={db} appId={appId} onCreateGuide={onCreateReportGuide} />
+                : adminSection === 'attempts' ? <GuildPromotionStats db={db} appId={appId} admin /> : <>
             <Card className={`p-6 md:p-8 space-y-6 shadow-2xl bg-gradient-to-br ${activeTheme.panelGradient}`}>
                 <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                     <div className="space-y-2">

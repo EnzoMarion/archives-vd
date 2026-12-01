@@ -71,6 +71,10 @@ export function extractProfileFields(text) {
     const equipment = [
         ['Orbe de l’espoir', 'orbe de l.espoir|orb of hope'],
         ['Orbe immortel', 'orbe immortel|immortal orb'],
+        ['ORR', 'orr'],
+        ['Terra', 'terra'],
+        ['Seed', 'seed'],
+        ['Nova', 'nova'],
     ];
     const foundEquipment = equipment.flatMap(([name, aliases]) => {
         const match = normalized.match(new RegExp('\\b(?:' + aliases + ')\\b(?:[ \\t:–-]*(?:\\n[ \\t]*)?(?:niveau|level|niv\\.?|lvl\\.?|lv\\.?|vl\\.?)\\s*([1-9][0-9]*))?', 'u'));

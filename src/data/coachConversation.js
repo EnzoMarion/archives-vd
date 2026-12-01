@@ -36,7 +36,7 @@ const specialisedTopics = [
 const promotionQuestion = /\b(?:repere|tenter|reussir|promotion|comment passer|pour passer)\b/u;
 const nextPromotionQuestion = /\b(?:prochaines?|suivantes?) (?:promos?|promotions?)\b|\b(?:promo|promotion) suivante\b/u;
 const failedAttemptQuestion = /^(?:et\s+)?(?:si j['’]?(?:echoue|ai echoue)|si je (?:rate|perds|meurs)|j['’]ai (?:echoue|rate)|que faire si je (?:rate|perds|meurs))[\s!.?]*$/u;
-const fightProblem = /\b(?:je meurs|je me fais tuer|je manque de (?:pv|vie|survie|degats|temps)|le chronometre|je tiens jusqu.a la fin)\b/u;
+const fightProblem = /\b(?:je meurs|je me fais tuer|je manque de (?:pv|vie|survie|degats|temps)|le chronometre|le temps s.ecoule|je tiens jusqu.a la fin)\b/u;
 const generalProgressQuestion = /^(?:(?:avec mon profil|a mon (?:etape|niveau)),?\s*)?(?:je (?:fais|monte|ameliore|priorise) quoi|quoi (?:faire|monter|ameliorer|prioriser)|qu.est.ce que je (?:monte|fais|dois faire|dois monter)|que dois-je (?:faire|monter|ameliorer)|comment (?:avancer|progresser)|par quoi (?:commencer|je commence))(?:(?:\s|[,.;!?])+(?:maintenant|en premier|en priorite|avec mon profil|a mon (?:etape|niveau)|pour avancer|pour progresser))*[\s?.!]*$/u;
 
 const isGeneralProgress = (text) => generalProgressQuestion.test(text);

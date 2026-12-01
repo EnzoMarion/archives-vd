@@ -2,7 +2,7 @@ import { createElement, useEffect, useMemo, useRef, useState } from 'react';
 import { initializeApp } from 'firebase/app';
 import { deleteUser, getAuth, getIdTokenResult, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import {
-    collection, deleteDoc, doc, getFirestore, onSnapshot, orderBy, query,
+    collection, deleteDoc, doc, getFirestore, limit, onSnapshot, orderBy, query,
     serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { BookOpen, Bot, ChevronDown, CircleHelp, ImagePlus, LockKeyhole, Plus, Save, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
@@ -13,6 +13,11 @@ import { coachReportsRef } from './data/coachFeedback.js';
 import { inventoryFields, profileLabels } from './data/profileCapture.js';
 import { playerProgressRef, progressFields, sharedProgressRef, updatePlayerProgress } from './data/progressSharing.js';
 import ProfileCapture from './components/ProfileCapture.jsx';
+import CaptureDiagnosis from './components/CaptureDiagnosis.jsx';
+import { GuildPromotionStats, PriorityPlan, PromotionAttempts } from './components/PromotionProgress.jsx';
+import { captureObservation, captureQuestion } from './data/coachCapture.js';
+import { attemptsRef, deletePromotionAttempts } from './data/promotionAttempts.js';
+import { getPromotionPlan } from './data/promotionProgress.js';
 
 // App.jsx n’est pas forcément exécuté avant ce module : initialise/récupère
 // la même instance Firebase sans déclencher app/no-app au chargement.
@@ -38,6 +43,13 @@ const serverOptions = DISCORD_SOURCES.map(({ name }) => name);
 
 const blankProgress = Object.fromEntries(progressFields.map((field) => [field, '']));
 const starterQuestions = ['Quelle est ma prochaine promotion ?', 'Quoi améliorer en premier ?', 'Où dépenser mes diamants ?'];
+function followUpQuestions(turn) {
+    const text = normalizeGuideText(turn.answer);
+    if (/\bterra\b/u.test(text)) return ['Et si j’ai déjà Terra ?', 'Quoi faire avant de dépenser ?'];
+    if (turn.sources.some((guide) => guide?.nextPromotion)) return ['Et si je meurs avant la fin ?', 'Et si le temps s’écoule ?'];
+    if (turn.sources.length) return ['Quel seul changement tester ?', 'Qu’est-ce qui changerait ce conseil ?'];
+    return [];
+}
 
 function SourceBadge({ type, publication }) {
     const labels = { official: 'Officiel du jeu', community: 'Guide communautaire', opinion: 'Avis individuel' };
@@ -173,12 +185,16 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
     const [aiTurns, setAiTurns] = useState([]);
     const aiRequest = useRef(null);
     const composer = useRef(null);
+    const conversation = useRef(null);
     const [draft, setDraft] = useState({});
     const [loadedProfile, setLoadedProfile] = useState(null);
     const [sharing, setSharing] = useState(null);
     const [busy, setBusy] = useState(false);
     const coachCapture = useRef(null);
-    const coachCaptureDetails = useRef(null);
+    const [showCapture, setShowCapture] = useState(false);
+    const [captureRevision, setCaptureRevision] = useState(0);
+    const [attemptSeed, setAttemptSeed] = useState(null);
+    const [attemptHistory, setAttemptHistory] = useState(null);
     const uid = user?.uid;
     const sharingEnabled = sharing?.enabled === true && sharing.uid === uid;
     const sharingNotice = isAdmin ? '' : 'Ton pseudo de jeu, ta progression, tes ressources et ton inventaire seront visibles par l’administrateur.';
@@ -188,6 +204,10 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
     useEffect(() => {
         if (editing && section === 'resources') editorAnchor.current?.focus();
     }, [editing, section]);
+
+    useEffect(() => {
+        if (section === 'ask' && conversation.current) conversation.current.scrollTop = conversation.current.scrollHeight;
+    }, [section, aiTurns, aiBusy]);
 
     useEffect(() => {
         setDraft({});
@@ -218,6 +238,9 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         setAiConsent(false);
         setAiUseProgress(false);
         setAiUseInventory(false);
+        setShowCapture(false);
+        setCaptureRevision((revision) => revision + 1);
+        setAttemptSeed(null);
         setAiBusy(false);
         setQuestion('');
         return () => aiRequest.current?.abort();
@@ -260,6 +283,14 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         return groups;
     }, [knowledge]);
     const isVerifiedMember = isAdmin || Boolean(discordClaims?.discordMember && Date.now() < discordClaims.discordVerifiedUntil);
+    useEffect(() => {
+        if (!uid || !isVerifiedMember) return undefined;
+        return onSnapshot(query(attemptsRef(db, appId, uid), orderBy('createdAt', 'desc'), limit(30)), (snapshot) => {
+            setAttemptHistory({ uid, items: snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() })) });
+        }, () => setAttemptHistory({ uid, items: [], failed: true }));
+    }, [isVerifiedMember, uid]);
+    const attempts = attemptHistory?.uid === uid ? attemptHistory?.items ?? [] : [];
+    const plan = getPromotionPlan(allGuides, progress, attempts);
 
     const login = async () => {
         if (!ADMIN_EMAIL) { setMessage('Compte administrateur non configuré.'); return; }
@@ -280,6 +311,7 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
     const deleteAccount = async () => {
         if (!window.confirm('Supprimer définitivement ta progression et ton compte de connexion ?')) return;
         try {
+            await deletePromotionAttempts(db, appId, uid);
             const batch = writeBatch(db);
             batch.delete(playerProgressRef(db, appId, uid));
             batch.delete(sharedProgressRef(db, appId, uid));
@@ -376,8 +408,8 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         }
     };
 
-    const askCoach = async (value) => {
-        const currentQuestion = value.trim();
+    const askCoach = async (value, { capture, approved } = {}) => {
+        const currentQuestion = capture ? captureQuestion(capture.kind, capture.values, value) : value.trim();
         if (!currentQuestion || aiRequest.current) return;
         const toContext = ({ question: asked, answer, sources }) => ({
             question: asked,
@@ -386,18 +418,25 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         });
         const recentTurns = aiTurns.slice(-coachHistoryLimit);
         const history = recentTurns.map(toContext);
-        const sharedHistory = recentTurns.filter((turn) => turn.usedAi &&
+        const sharedHistory = recentTurns.filter((turn) => turn.usedAi && !turn.sharedCapture &&
             (aiUseProgress || !turn.sharedProgress) && (aiUseInventory || !turn.sharedInventory)).map(toContext);
-        const useAi = aiAvailable && aiConsent;
-        const hits = selectCoachContext(allGuides, currentQuestion, history, progress);
+        const useAi = aiAvailable && aiConsent && (!capture || approved);
+        const localProfile = capture?.kind === 'equipment' ? { ...progress, ...capture.values } : progress;
+        const lookupQuestion = capture?.kind === 'equipment' && !value.trim() ? starterQuestions[1] : currentQuestion;
+        const hits = selectCoachContext(allGuides, lookupQuestion, history, localProfile);
         const saveReply = (reply) => {
-            const reportId = reply.missingAnswer ? doc(coachReportsRef(db, appId)).id : null;
+            const reportId = reply.missingAnswer && !capture ? doc(coachReportsRef(db, appId)).id : null;
             setAiTurns((turns) => [...turns, { question: currentQuestion, ...reply, reportId }]);
             setQuestion('');
         };
-        const replyFromGuide = () => saveReply(buildGuideReply(currentQuestion, hits, progress));
+        const replyFromGuide = () => {
+            const reply = buildGuideReply(lookupQuestion, hits, localProfile);
+            const observation = capture && captureObservation(capture.kind, capture.values);
+            saveReply(observation ? { ...reply, answer: [observation, reply.sources.length ? reply.answer : ''].filter(Boolean).join('\n\n'), missingAnswer: false } : reply);
+        };
         setMessage('');
-        const serverHits = useAi && selectCoachContext(allGuides, currentQuestion, sharedHistory, aiUseProgress ? progress : {});
+        const serverProfile = capture?.kind === 'equipment' && approved ? capture.values : aiUseProgress ? progress : {};
+        const serverHits = useAi && selectCoachContext(allGuides, lookupQuestion, sharedHistory, serverProfile);
         if (!serverHits || !serverHits.length || (aiVersion < 3 && serverHits[0]?.publicationId)) {
             replyFromGuide();
             composer.current?.focus();
@@ -423,7 +462,7 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                     consent: true,
                     question: currentQuestion,
                     ...(aiVersion >= 2 ? { history: sharedHistory } : { previousQuestion: sharedHistory.at(-1)?.question }),
-                    ...(aiUseProgress ? { promotion: progress.promotion, stage: String(progress.stage ?? '') } : {}),
+                    ...(Object.keys(serverProfile).length ? { promotion: serverProfile.promotion, stage: String(serverProfile.stage ?? '') } : {}),
                     ...(shareInventory ? { inventory } : {}),
                 }),
             });
@@ -437,7 +476,7 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                 replyFromGuide();
                 return;
             }
-            saveReply({ answer: result.answer, sources, usedAi: true, sharedProgress: aiUseProgress, sharedInventory: shareInventory });
+            saveReply({ answer: result.answer, sources, usedAi: true, sharedProgress: aiUseProgress, sharedInventory: shareInventory, sharedCapture: Boolean(capture) });
         } catch {
             if (!controller.signal.aborted) replyFromGuide();
         } finally {
@@ -448,6 +487,8 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
             }
         }
     };
+
+    const dismissCapture = () => { setShowCapture(false); setCaptureRevision((revision) => revision + 1); };
 
     const reportMissingAnswer = async ({ reportId, question: asked, reportStatus }) => {
         if (!reportId || reportStatus === 'sending' || reportStatus === 'sent' || !isVerifiedMember) return;
@@ -528,13 +569,23 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                 {!isAdmin && <button type="button" onClick={deleteAccount} className="min-h-11 justify-self-start text-xs text-rose-ink">Supprimer mon compte et ma progression</button>}
             </section>}
             <aside className="lh-panel lh-coach-panel">
-                <div className="mb-4 flex items-center gap-3"><ShieldCheck className="text-accent-ink" /><h2>{section === 'progress' ? 'Ta prochaine priorité' : 'Étapes conseillées'}</h2></div>
+                <div className="mb-4 flex items-center gap-3"><ShieldCheck className="text-accent-ink" /><h2>{section === 'progress' ? 'Tes trois priorités' : 'Étapes conseillées'}</h2></div>
                 <div className="grid gap-3">
-                    {(section === 'progress' ? progressionGuides.slice(0, 1) : progressionGuides).map((guide) => <AdviceCard key={guide.id} guide={guide} conflicts={conflicts} stage={progress.stage} />)}
-                    {!progressionGuides.length && <p className="text-sm text-fg"><CircleHelp size={15} className="mb-2 text-accent-ink" />{progress.promotion ? 'Consulte les guides du jeu ou pose une question sur ce qui te bloque.' : 'Ajoute ta promotion pour voir les conseils qui te concernent.'}</p>}
+                    {section === 'progress' ? <PriorityPlan plan={plan} guides={allGuides} profile={progress} />
+                        : progressionGuides.map((guide) => <AdviceCard key={guide.id} guide={guide} conflicts={conflicts} stage={progress.stage} />)}
+                    {section === 'next' && !progressionGuides.length && <p className="text-sm text-fg"><CircleHelp size={15} className="mb-2 text-accent-ink" />Ajoute ta promotion ou pose une question au coach.</p>}
+                    {section === 'next' && <>
+                        <GuildPromotionStats db={db} appId={appId} milestone={plan.milestone} />
+                        {loadedProfile === uid ? <PromotionAttempts key={attemptSeed?.id ?? plan.milestone?.id ?? uid}
+                            db={db} appId={appId} uid={uid} attempts={attempts} guides={allGuides} profile={progress}
+                            milestone={plan.milestone} seed={attemptSeed?.values}
+                            onCapture={() => { setSection('ask'); setShowCapture(true); requestAnimationFrame(() => composer.current?.focus()); }}
+                            onAsk={(prompt) => { setQuestion(prompt); setSection('ask'); }} /> : <p role="status">Chargement de ton profil…</p>}
+                        {attemptHistory?.uid === uid && attemptHistory?.failed && <p className="text-sm text-muted">Ton historique de tentatives est momentanément indisponible.</p>}
+                    </>}
                 </div>
-                {section === 'progress' && progressionGuides.length > 1
-                    ? <button onClick={() => setSection('next')} className="lh-filter mt-4">Voir les autres étapes <ChevronDown size={14} className="-rotate-90" /></button>
+                {section === 'progress'
+                    ? <button onClick={() => setSection('next')} className="lh-filter mt-4">Voir la promotion et noter un essai <ChevronDown size={14} className="-rotate-90" /></button>
                     : <button onClick={() => { setSection('resources'); setFilter('Promotions / étapes'); setSourceFilter(''); setGuideSearch(''); }} className="lh-filter mt-4">Voir les fiches de promotion <ChevronDown size={14} className="-rotate-90" /></button>}
             </aside>
         </div>}
@@ -574,7 +625,9 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         </div>}
 
         {section === 'ask' && <div className="mx-auto grid max-w-4xl gap-4">
-            <section className="lh-panel lh-chat">
+            <section className="lh-panel lh-chat" onPaste={(event) => {
+                if (coachCapture.current?.paste(event)) setShowCapture(true);
+            }}>
                 <header className="lh-chat-heading">
                     <span className="lh-chat-mark"><Bot aria-hidden="true" size={23} /></span>
                     <div className="min-w-0">
@@ -591,7 +644,7 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                     {starterQuestions.map((example) => <button key={example} type="button" className="lh-filter min-h-11"
                         onClick={() => void askCoach(example)}>{example}</button>)}
                 </div>}
-                <div role="log" aria-label="Conversation avec le coach" className="mb-4 grid gap-4">
+                <div ref={conversation} role="log" aria-label="Conversation avec le coach" className="lh-conversation mb-4 grid gap-4">
                     {aiTurns.map(({ question: asked, answer, sources, reportId, reportStatus, usedAi }, index) => <article key={`${index}-${asked}`} className="grid gap-2 text-sm text-fg">
                         <h3 className="max-w-[90%] justify-self-end whitespace-pre-wrap break-words rounded-2xl bg-accent-wash px-4 py-2 font-semibold text-fg">{asked}</h3>
                         <div className="lh-chat-reply">
@@ -621,7 +674,17 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                         <p className="text-muted">Le coach consulte les fiches…</p>
                     </article>}
                 </div>
+                {aiTurns.length > 0 && !aiBusy && <div className="mb-3 flex flex-wrap gap-2" aria-label="Relances proposées">
+                    {followUpQuestions(aiTurns.at(-1)).map((prompt) => <button key={prompt} type="button" className="lh-filter min-h-11" onClick={() => void askCoach(prompt)}>{prompt}</button>)}
+                </div>}
+                <div hidden={!showCapture} className="mb-3">
+                    <CaptureDiagnosis key={captureRevision} ref={coachCapture} busy={busy || aiBusy} allowAi={aiAvailable && aiConsent} sharingNotice={sharingNotice}
+                        onDismiss={dismissCapture} onApply={persistProgress}
+                        onDiagnose={(kind, values, approved) => { void askCoach(question, { capture: { kind, values }, approved }); dismissCapture(); }}
+                        onAttempt={(values) => { setAttemptSeed({ id: crypto.randomUUID(), values }); dismissCapture(); setSection('next'); }} />
+                </div>
                 <form onSubmit={(event) => { event.preventDefault(); void askCoach(question); }} className="grid gap-3">
+                    <div className="lh-chat-composer grid gap-2">
                     <label className="grid gap-1.5 text-sm font-semibold text-fg">Ta question
                         <textarea ref={composer} required rows={3} maxLength={aiVersion === 1 && aiConsent ? 600 : coachQuestionLimit} readOnly={aiBusy} value={question} onChange={(event) => setQuestion(event.target.value)}
                             onKeyDown={(event) => {
@@ -630,12 +693,16 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                                     if (question.trim() && !aiBusy) event.currentTarget.form?.requestSubmit();
                                 }
                             }}
-                            onPaste={(event) => { if (coachCapture.current?.paste(event)) coachCaptureDetails.current.open = true; }}
                             placeholder="Ex. Quoi améliorer en premier ?" className="lh-input" />
                     </label>
                     <div className="flex flex-wrap items-center gap-3">
+                        <button type="button" className="lh-filter min-h-11" disabled={aiBusy || busy} onClick={() => {
+                            setShowCapture(true);
+                            coachCapture.current?.choose();
+                        }}><ImagePlus size={16} aria-hidden="true" /> Capture</button>
                         <button disabled={!question.trim() || aiBusy} className="lh-primary">{aiBusy ? 'Réponse en cours…' : 'Envoyer'}</button>
                         {aiBusy && <button type="button" className="text-sm text-accent-ink underline" onClick={() => aiRequest.current?.abort()}>Arrêter</button>}
+                    </div>
                     </div>
                     {aiAvailable && <div className="grid gap-2 border-t border-slate-800 pt-3 text-sm text-fg">
                         <label className="flex items-start gap-2">
@@ -659,10 +726,6 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                 </form>
                 </div>
             </section>
-            {loadedProfile === uid && <details ref={coachCaptureDetails} className="lh-panel p-4">
-                <summary className="flex min-h-10 cursor-pointer items-center gap-2 font-semibold text-fg"><ImagePlus size={18} />Ajouter une capture du jeu</summary>
-                <ProfileCapture ref={coachCapture} progress={progress} saving={busy} onApply={persistProgress} sharingNotice={sharingNotice} />
-            </details>}
         </div>}
     </div>;
 }
