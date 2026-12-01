@@ -644,6 +644,9 @@ const AdminPage = ({
     adminConfigured,
     onAdminSignIn,
     onAdminSignOut,
+    adminSection,
+    setAdminSection,
+    onCreateReportGuide,
 }) => {
     const [authError, setAuthError] = useState('');
     const [authBusy, setAuthBusy] = useState(false);
@@ -655,7 +658,6 @@ const AdminPage = ({
     const [success, setSuccess] = useState("");
     const [vdCountForAnalysis, setVdCountForAnalysis] = useState(5);
     const [seasonId, setSeasonId] = useState(defaultSeason);
-    const [adminSection, setAdminSection] = useState('archives');
 
     const activeTheme = getSeasonConfig(seasonId);
     const weakContributorAnalysis = useMemo(
@@ -755,7 +757,7 @@ const AdminPage = ({
             </nav>
 
             {adminSection === 'players' ? <AdminPlayerProgress db={db} appId={appId} />
-                : adminSection === 'reports' ? <AdminCoachFeedback db={db} appId={appId} /> : <>
+                : adminSection === 'reports' ? <AdminCoachFeedback db={db} appId={appId} onCreateGuide={onCreateReportGuide} /> : <>
             <Card className={`p-6 md:p-8 space-y-6 shadow-2xl bg-gradient-to-br ${activeTheme.panelGradient}`}>
                 <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                     <div className="space-y-2">
@@ -1514,6 +1516,8 @@ export default function App() {
     }, [lightTheme]);
 
     const [view, setView] = useState('home');
+    const [adminSection, setAdminSection] = useState('archives');
+    const [reportQuestion, setReportQuestion] = useState('');
     const archivePosition = useRef(null);
     const restoreArchivePosition = useRef(false);
     useEffect(() => {
@@ -1662,7 +1666,7 @@ export default function App() {
                             ['coach', 'Coach', Bot],
                         ].map(([id, label, Icon]) => <button key={id} type="button"
                             aria-current={(view === id || (id === 'home' && view === 'stats') || (id === 'hall' && view === 'player')) ? 'page' : undefined}
-                            onClick={() => { if (id === 'hall') setPreviousView('home'); setView(id); }}>
+                            onClick={() => { if (id === 'hall') setPreviousView('home'); if (view !== 'coach') setReportQuestion(''); setView(id); }}>
                             {React.createElement(Icon, { size: 17, 'aria-hidden': true })}<span>{label}</span>
                         </button>)}
                     </nav>
@@ -1680,7 +1684,8 @@ export default function App() {
             <main className="lh-main">
                 {view === 'hall' && !allHallData && <div className="lh-panel mx-4 my-8 p-6"><h1 className="text-xl font-bold text-fg">Classement</h1><p role="status" className="mt-2 text-fg">{dataConnected ? 'Aucun résultat à afficher.' : 'Les archives du classement sont indisponibles.'}</p></div>}
                 {view === 'coach' && (
-                    <CoachPage user={user} isAdmin={isAdmin} onUserChange={setUser} discordAuthError={discordAuthError} />
+                    <CoachPage user={user} isAdmin={isAdmin} onUserChange={setUser} discordAuthError={discordAuthError}
+                        reportQuestion={reportQuestion} onBackToReports={() => { setReportQuestion(''); setView('admin'); }} />
                 )}
 
                 {view === 'home' && (
@@ -1725,6 +1730,9 @@ export default function App() {
                         adminConfigured={Boolean(ADMIN_EMAIL)}
                         onAdminSignIn={handleAdminSignIn}
                         onAdminSignOut={handleAdminSignOut}
+                        adminSection={adminSection}
+                        setAdminSection={setAdminSection}
+                        onCreateReportGuide={(question) => { setReportQuestion(question); setView('coach'); }}
                     />
                 )}
 

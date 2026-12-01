@@ -4,7 +4,7 @@ import { coachReportsRef } from '../data/coachFeedback.js';
 
 const reportDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 
-export default function AdminCoachFeedback({ db, appId }) {
+export default function AdminCoachFeedback({ db, appId, onCreateGuide }) {
     const [reports, setReports] = useState(null);
     const [loadError, setLoadError] = useState(false);
     const [deleteError, setDeleteError] = useState('');
@@ -41,9 +41,12 @@ export default function AdminCoachFeedback({ db, appId }) {
                     <p className="whitespace-pre-wrap break-words text-sm text-fg">{question}</p>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         {createdAt && <time className="text-xs text-muted" dateTime={createdAt.toDate().toISOString()}>{reportDate.format(createdAt.toDate())}</time>}
-                        <button type="button" className="lh-filter min-h-9 disabled:opacity-50" disabled={Boolean(deleting)} onClick={() => void removeReport(id)}>
-                            {deleting === id ? 'Suppression…' : 'Supprimer'}
-                        </button>
+                        <div className="flex flex-wrap gap-2">
+                            <button type="button" className="lh-filter min-h-11" onClick={() => onCreateGuide(question)}>Créer une fiche</button>
+                            <button type="button" className="lh-filter min-h-11 disabled:opacity-50" disabled={Boolean(deleting)} onClick={() => void removeReport(id)}>
+                                {deleting === id ? 'Suppression…' : 'Supprimer'}
+                            </button>
+                        </div>
                     </div>
                 </li>)}
             </ul>}

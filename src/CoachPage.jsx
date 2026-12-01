@@ -3,10 +3,10 @@ import { initializeApp } from 'firebase/app';
 import { deleteUser, getAuth, getIdTokenResult, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import {
     collection, deleteDoc, doc, getFirestore, onSnapshot, orderBy, query,
-    serverTimestamp, setDoc, where, writeBatch,
+    serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { BookOpen, Bot, ChevronDown, CircleHelp, ImagePlus, LockKeyhole, Plus, Save, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
-import { compareGuideSources, DISCORD_SOURCES, GUIDE_PUBLICATIONS, guideSource, matchesPromotion, withSystemGuides } from './data/coachGuides.js';
+import { compareGuideSources, DISCORD_SOURCES, GUIDE_PUBLICATIONS, guideSource, matchesPromotion, normalizeGuideText, withSystemGuides } from './data/coachGuides.js';
 import { systemGuides } from './data/coachSystemGuides.js';
 import { buildGuideReply, coachHistoryAnswerLimit, coachHistoryLimit, coachQuestionLimit, selectCoachContext } from './data/coachConversation.js';
 import { coachReportsRef } from './data/coachFeedback.js';
@@ -98,17 +98,41 @@ function MissingAnswerReport({ status, onSend }) {
     </div>;
 }
 
-function KnowledgeEditor({ onSave, onCancel }) {
-    const [form, setForm] = useState({ title: '', category: categories[0], advice: '', conditions: '', prerequisites: '', exceptions: '', cost: '', sourceType: 'community', server: serverOptions[0], channel: '', author: '', role: '', date: '', reference: '', status: 'published', confidence: 'moyenne', reviewedAt: '', conflictGroup: '' });
+function KnowledgeEditor({ guide, reportQuestion, onSave, onCancel }) {
+    const [form, setForm] = useState(() => {
+        const defaults = {
+            title: '', category: categories[0], advice: '', conditions: '', prerequisites: '', exceptions: '', cost: '',
+            sourceType: 'community', server: guide ? guideSource(guide)?.name || serverOptions[0] : serverOptions[0], channel: '', author: '', role: '', date: '', reference: '',
+            status: reportQuestion ? 'draft' : 'published', confidence: 'moyenne', reviewedAt: '', conflictGroup: '',
+            promotion: '', nextPromotion: '', recommendedStage: '', priority: '', onFailure: '',
+        };
+        return Object.fromEntries(Object.entries(defaults).map(([field, value]) => [field, guide?.[field] ?? value]));
+    });
     const [saving, setSaving] = useState(false);
+    const [error, setError] = useState('');
     const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
     const submit = async (event) => {
         event.preventDefault();
+        if (form.status === 'published' && (!form.channel.trim() || !form.date || !(form.reference.trim() || form.author.trim()))) {
+            setError('Pour publier, indique le salon, la date et l’auteur ou la référence du message.');
+            return;
+        }
         setSaving(true);
-        try { await onSave(form); } finally { setSaving(false); }
+        setError('');
+        try {
+            await onSave({ ...form, title: form.title.trim(), advice: form.advice.trim() });
+        } catch {
+            setError('Impossible d’enregistrer la fiche. Réessaie dans un instant.');
+        } finally {
+            setSaving(false);
+        }
     };
     return <form onSubmit={submit} className="grid gap-4 rounded-2xl border border-violet-400/20 bg-slate-900/80 p-5">
-        <div className="flex items-center justify-between"><h3 className="font-bold text-fg">Nouvelle fiche sourcée</h3><button type="button" onClick={onCancel} className="rounded-lg p-2 text-muted hover:bg-slate-800"><X size={16} /></button></div>
+        <div className="flex items-center justify-between"><h3 className="font-bold text-fg">{guide ? 'Modifier la fiche' : 'Nouvelle fiche'}</h3><button type="button" aria-label="Fermer" onClick={onCancel} className="rounded-lg p-2 text-muted hover:bg-slate-800"><X size={16} /></button></div>
+        {reportQuestion && <aside className="rounded-xl border border-slate-700 p-3 text-sm text-muted">
+            <p className="font-semibold text-fg">Question signalée</p>
+            <p className="mt-1 whitespace-pre-wrap break-words">{reportQuestion}</p>
+        </aside>}
         <div className="grid gap-3 md:grid-cols-2"><Field label="Titre" value={form.title} onChange={(v) => update('title', v)} /><label className="grid gap-1.5 text-xs text-muted">Catégorie<select value={form.category} onChange={(e) => update('category', e.target.value)} className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-fg">{categories.map((item) => <option key={item}>{item}</option>)}</select></label></div>
         <label className="grid gap-1.5 text-xs text-muted">Conseil (reprendre fidèlement la source)<textarea required rows={3} value={form.advice} onChange={(e) => update('advice', e.target.value)} className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-fg" /></label>
         <div className="grid gap-3 md:grid-cols-2"><Field label="Conditions de progression" value={form.conditions} onChange={(v) => update('conditions', v)} placeholder="Inconnu si non indiqué" /><Field label="Prérequis" value={form.prerequisites} onChange={(v) => update('prerequisites', v)} /><Field label="Exceptions / nuances" value={form.exceptions} onChange={(v) => update('exceptions', v)} /><Field label="Coût indiqué par la source" value={form.cost} onChange={(v) => update('cost', v)} placeholder="Non précisé" /></div>
@@ -123,18 +147,21 @@ function KnowledgeEditor({ onSave, onCancel }) {
             <Field label="Si la tentative échoue" value={form.onFailure} onChange={(v) => update('onFailure', v)} />
         </div>
         <label className="flex items-center gap-2 text-xs text-fg"><input type="checkbox" checked={form.status === 'published'} onChange={(e) => update('status', e.target.checked ? 'published' : 'draft')} />Publier cette fiche (visible aux joueurs)</label>
-        <div className="flex justify-end gap-2"><button type="button" onClick={onCancel} className="rounded-xl px-4 py-2 text-sm text-muted">Annuler</button><button disabled={saving || !form.title || !form.advice} className="inline-flex items-center gap-2 rounded-xl bg-accent-fill px-4 py-2 text-sm font-black text-on-accent disabled:opacity-50"><Save size={15} />{saving ? 'Enregistrement…' : 'Enregistrer'}</button></div>
+        {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
+        <div className="flex justify-end gap-2"><button type="button" onClick={onCancel} className="rounded-xl px-4 py-2 text-sm text-muted">Annuler</button><button disabled={saving || !form.title.trim() || !form.advice.trim()} className="inline-flex items-center gap-2 rounded-xl bg-accent-fill px-4 py-2 text-sm font-black text-on-accent disabled:opacity-50"><Save size={15} />{saving ? 'Enregistrement…' : form.status === 'draft' ? 'Enregistrer le brouillon' : 'Enregistrer et publier'}</button></div>
     </form>;
 }
 
-export default function CoachPage({ user, isAdmin, onUserChange, discordAuthError }) {
-    const [section, setSection] = useState('progress');
+export default function CoachPage({ user, isAdmin, onUserChange, discordAuthError, reportQuestion, onBackToReports }) {
+    const [section, setSection] = useState(isAdmin && reportQuestion ? 'resources' : 'progress');
     const [progress, setProgress] = useState(blankProgress);
     const [discordClaims, setDiscordClaims] = useState(null);
     const [knowledge, setKnowledge] = useState([]);
     const [filter, setFilter] = useState('Toutes');
     const [sourceFilter, setSourceFilter] = useState('');
-    const [editing, setEditing] = useState(false);
+    const [guideSearch, setGuideSearch] = useState('');
+    const [editing, setEditing] = useState(isAdmin && reportQuestion ? {} : null);
+    const editorAnchor = useRef(null);
     const [message, setMessage] = useState('');
     const [question, setQuestion] = useState('');
     const [aiVersion, setAiVersion] = useState(0);
@@ -156,6 +183,10 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
     const sharingNotice = isAdmin ? '' : 'Ton pseudo de jeu, ta progression, tes ressources et ton inventaire seront visibles par l’administrateur.';
     const canShareExistingProfile = !isAdmin && sharing?.enabled === false && sharing.uid === uid &&
         progressFields.some((field) => String(progress[field] ?? '').trim());
+
+    useEffect(() => {
+        if (editing && section === 'resources') editorAnchor.current?.focus();
+    }, [editing, section]);
 
     useEffect(() => {
         setDraft({});
@@ -210,11 +241,15 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
     }, [isAdmin, discordClaims]);
 
     const allGuides = useMemo(() => withSystemGuides(knowledge, systemGuides), [knowledge]);
-    const visibleKnowledge = useMemo(() => allGuides.filter((item) =>
-        (isAdmin || item.status === 'published') &&
-        (filter === 'Toutes' || item.category === filter) &&
-        (!sourceFilter || guideSource(item)?.id === sourceFilter)
-    ).sort(compareGuideSources), [allGuides, isAdmin, filter, sourceFilter]);
+    const visibleKnowledge = useMemo(() => {
+        const terms = normalizeGuideText(guideSearch).split(/\s+/u).filter(Boolean);
+        return allGuides.filter((item) => {
+            if ((!isAdmin && item.status !== 'published') || (filter !== 'Toutes' && item.category !== filter) ||
+                (sourceFilter && guideSource(item)?.id !== sourceFilter)) return false;
+            const text = normalizeGuideText([item.title, item.category, item.promotion, item.nextPromotion, item.tags, item.advice].join(' '));
+            return terms.every((term) => text.includes(term));
+        }).sort(compareGuideSources);
+    }, [allGuides, isAdmin, filter, sourceFilter, guideSearch]);
     const progressionGuides = allGuides.filter((guide) => guide.status === 'published' && matchesPromotion(guide, progress.promotion))
         .sort((a, b) => compareGuideSources(a, b) || (Number(a.priority) || Infinity) - (Number(b.priority) || Infinity));
     const conflicts = useMemo(() => {
@@ -285,11 +320,24 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
     };
     const saveGuide = async (data) => {
         if (!isAdmin) throw new Error('Compte administrateur requis.');
-        const ref = doc(collection(db, 'artifacts', appId, 'public', 'data', 'coachGuides'));
+        const guides = collection(db, 'artifacts', appId, 'public', 'data', 'coachGuides');
         const source = guideSource(data);
         if (!source) throw new Error('Choisis un serveur Discord.');
-        await setDoc(ref, { ...data, serverId: source.id, createdBy: user?.email || '', createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-        setEditing(false);
+        const stage = String(data.recommendedStage ?? '').trim();
+        const stageChanged = stage !== String(editing.recommendedStage ?? '').trim();
+        const stageNumber = stage.match(/^(?:(?:vers|environ|étape)\s+)?(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)$/iu)?.[1];
+        const target = stageNumber ? Number(stageNumber.replace(/\s/gu, '')) : null;
+        const fields = {
+            ...data, serverId: source.id, updatedAt: serverTimestamp(),
+            ...(stageChanged ? { stageTarget: Number.isSafeInteger(target) && target > 0 ? target : null } : {}),
+        };
+        if (editing.id) {
+            await updateDoc(doc(guides, editing.id), fields);
+        } else {
+            await setDoc(doc(guides), { ...fields, createdBy: user?.email || '', createdAt: serverTimestamp() });
+        }
+        setEditing(null);
+        setMessage(data.status === 'draft' ? 'Brouillon enregistré.' : 'Fiche publiée.');
     };
     const removeGuide = async (guide) => {
         if (!isAdmin || !window.confirm(`Supprimer « ${guide.title} » ?`)) return;
@@ -478,30 +526,42 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                 </div>
                 {section === 'progress' && progressionGuides.length > 1
                     ? <button onClick={() => setSection('next')} className="lh-filter mt-4">Voir les autres étapes <ChevronDown size={14} className="-rotate-90" /></button>
-                    : <button onClick={() => { setSection('resources'); setFilter('Promotions / étapes'); setSourceFilter(''); }} className="lh-filter mt-4">Voir les fiches de promotion <ChevronDown size={14} className="-rotate-90" /></button>}
+                    : <button onClick={() => { setSection('resources'); setFilter('Promotions / étapes'); setSourceFilter(''); setGuideSearch(''); }} className="lh-filter mt-4">Voir les fiches de promotion <ChevronDown size={14} className="-rotate-90" /></button>}
             </aside>
         </div>}
 
         {section === 'resources' && <div>
-            <label className="mb-4 grid max-w-sm gap-1 text-xs text-fg">
-                Source
-                <select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)} className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-fg">
-                    <option value="">Toutes les sources</option>
-                    <optgroup label="Discord">{DISCORD_SOURCES.map((source) => <option key={source.id} value={source.id}>{source.label}</option>)}</optgroup>
-                    <optgroup label="Publications">{GUIDE_PUBLICATIONS.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</optgroup>
-                </select>
-            </label>
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black text-fg">Guides du jeu</h2><p className="mt-1 text-xs text-muted">{visibleKnowledge.length} {visibleKnowledge.length === 1 ? 'guide' : 'guides'}{isAdmin ? ' · brouillons compris' : ''}</p></div>{isAdmin && <button onClick={() => setEditing(true)} className="inline-flex items-center gap-2 rounded-xl bg-accent-fill px-4 py-2.5 text-xs font-black text-fg"><Plus size={15} />Ajouter une fiche</button>}</div>
+            <div className="mb-4 grid max-w-2xl gap-3 sm:grid-cols-2">
+                <label className="grid gap-1 text-xs text-fg">
+                    Rechercher un guide
+                    <input type="search" value={guideSearch} onChange={(event) => setGuideSearch(event.target.value)} placeholder="Ex. orbe noire" className="lh-input" />
+                </label>
+                <label className="grid gap-1 text-xs text-fg">
+                    Source
+                    <select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)} className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-fg">
+                        <option value="">Toutes les sources</option>
+                        <optgroup label="Discord">{DISCORD_SOURCES.map((source) => <option key={source.id} value={source.id}>{source.label}</option>)}</optgroup>
+                        <optgroup label="Publications">{GUIDE_PUBLICATIONS.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</optgroup>
+                    </select>
+                </label>
+            </div>
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black text-fg">Guides du jeu</h2><p className="mt-1 text-xs text-muted">{visibleKnowledge.length} {visibleKnowledge.length === 1 ? 'guide' : 'guides'}{isAdmin ? ' · brouillons compris' : ''}</p></div>{isAdmin && <button onClick={() => setEditing({})} className="inline-flex items-center gap-2 rounded-xl bg-accent-fill px-4 py-2.5 text-xs font-black text-fg"><Plus size={15} />Ajouter une fiche</button>}</div>
             <div className="mb-5 flex gap-2 overflow-x-auto pb-1"><button onClick={() => setFilter('Toutes')} className={`shrink-0 rounded-full px-3 py-1.5 text-xs ${filter === 'Toutes' ? 'bg-accent-wash text-accent-ink' : 'bg-slate-900 text-muted'}`}>Toutes</button>{categories.map((category) => <button key={category} onClick={() => setFilter(category)} className={`shrink-0 rounded-full px-3 py-1.5 text-xs ${filter === category ? 'bg-accent-wash text-accent-ink' : 'bg-slate-900 text-muted'}`}>{category}</button>)}</div>
-            {editing && <div className="mb-5"><KnowledgeEditor onSave={saveGuide} onCancel={() => setEditing(false)} /></div>}
+            {isAdmin && reportQuestion && <button type="button" className="lh-filter mb-4" onClick={onBackToReports}>Retour aux signalements</button>}
+            {isAdmin && editing && <div className="mb-5" ref={editorAnchor} tabIndex={-1}><KnowledgeEditor key={editing.id || 'new'}
+                guide={editing.id ? editing : null} reportQuestion={editing.id ? '' : reportQuestion}
+                onSave={saveGuide} onCancel={() => setEditing(null)} /></div>}
             {isAdmin && <label className="mb-4 inline-block cursor-pointer rounded-xl border border-slate-700 px-4 py-2 text-xs text-fg">Importer les fiches Discord (JSON)<input type="file" accept=".json,application/json" onChange={importGuides} disabled={busy} className="sr-only" /></label>}
             {visibleKnowledge.length ? <div className="grid gap-4 md:grid-cols-2">{visibleKnowledge.map((guide) => <div key={guide.id}>
                 <AdviceCard guide={guide} conflicts={conflicts} stage={progress.stage} />
                 {isAdmin && !guide.publicationId && <div className="flex justify-between px-2 py-2 text-xs text-muted">
                     <span>{guide.status === 'draft' ? 'Brouillon' : 'Publié'}</span>
-                    <button onClick={() => removeGuide(guide)} className="inline-flex items-center gap-1 text-rose-ink"><Trash2 size={12} />Supprimer</button>
+                    <div className="flex flex-wrap gap-3">
+                        <button type="button" onClick={() => setEditing(guide)} className="font-semibold text-accent-ink">Modifier</button>
+                        <button type="button" onClick={() => removeGuide(guide)} className="inline-flex items-center gap-1 text-rose-ink"><Trash2 size={12} />Supprimer</button>
+                    </div>
                 </div>}
-            </div>)}</div> : <p className="rounded-xl border border-slate-800 p-5 text-sm text-fg">Aucune fiche publiée dans cette catégorie.</p>}
+            </div>)}</div> : <p className="rounded-xl border border-slate-800 p-5 text-sm text-fg">Aucun guide ne correspond. Essaie un autre mot ou change de filtre.</p>}
         </div>}
 
         {section === 'ask' && <div className="mx-auto grid max-w-3xl gap-4">
