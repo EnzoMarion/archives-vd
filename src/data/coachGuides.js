@@ -6,18 +6,24 @@ export function matchesPromotion(guide, promotion) {
         .some((name) => normalizeGuideText(name) === normalizeGuideText(promotion)));
 }
 
-export function rankGuides(guides, question, profile = {}) {
-    const ignored = new Set(['quel', 'quelle', 'quels', 'quelles', 'avec', 'pour', 'comment', 'quoi', 'dois', 'faire', 'dans', 'faut', 'les', 'des', 'mes', 'mon', 'une', 'est']);
+const ignored = new Set('quel quelle quels quelles avec pour comment quand quoi dois faire dans faut les des mes mon ton une est que qui cette suis deja peux peut pas oui non ou jai vais lui eux cela tres plus juste apres avant serais serait veux pourquoi bonjour merci maintenant plutot entre conseille conseillez mot passe'.split(' '));
+const aliases = { diams: 'diamant', diamond: 'diamant', diamonds: 'diamant', emerald: 'emeraude', emeralds: 'emeraude', farm: 'farm', farmer: 'farm', farming: 'farm', fami: 'familier', familiers: 'familier' };
+const words = (value) => [...new Set((normalizeGuideText(value).match(/[a-z0-9]+/g) || [])
+    .map((term) => aliases[term] ?? (term.length > 3 && !term.endsWith('ss') ? term.replace(/s$/, '') : term))
+    .filter((term) => !ignored.has(term) && (term.length >= 3 || /^(?:bo|s[12]|m1|[ae]\d)$/u.test(term))))];
+
+export function rankGuides(guides, question, profile = {}, { limit = 4, preferS1 = false, context = '' } = {}) {
     const normalizedQuestion = normalizeGuideText(question);
-    const terms = [...new Set(normalizedQuestion.match(/[\p{L}\p{N}]{3,}|\b[ae]\d\b/gu) || [])]
-        .filter((term) => !ignored.has(term));
+    const terms = words(question);
+    const previousTerms = words(context).filter((term) => !terms.includes(term));
     const asksForNext = /\b(?:prochaine|suivante|passer|promotion)\b/u.test(normalizedQuestion);
     const today = Date.now();
     return guides.filter((guide) => guide.status === 'published').map((guide) => {
-        const body = normalizeGuideText([guide.title, guide.category, guide.advice, guide.promotion, guide.nextPromotion, guide.onFailure, guide.prerequisites].join(' '));
-        const title = normalizeGuideText(guide.title);
-        const matches = terms.filter((term) => body.includes(term)).length;
-        const titleMatches = terms.filter((term) => title.includes(term)).length;
+        const keyWords = new Set(words([guide.title, guide.category, guide.tags, guide.nextPromotion].join(' ')));
+        const body = new Set([...keyWords, ...words([guide.advice, guide.promotion, guide.onFailure, guide.prerequisites, guide.conditions, guide.exceptions].join(' '))]);
+        const matches = terms.filter((term) => body.has(term)).length;
+        const titleMatches = terms.filter((term) => keyWords.has(term)).length;
+        const contextMatches = previousTerms.filter((term) => body.has(term)).length;
         const currentPromotion = matchesPromotion(guide, profile.promotion);
         const promotionFallback = asksForNext && currentPromotion && guide.category === 'Promotions / étapes';
         const sourceDate = Date.parse(guide.date) || 0;
@@ -25,13 +31,13 @@ export function rankGuides(guides, question, profile = {}) {
         const freshness = ageInDays >= 0 && ageInDays <= 180 ? (ageInDays <= 90 ? 2 : 1) : 0;
         return {
             guide, sourceDate,
-            relevant: matches > 0 || promotionFallback,
-            score: matches * 3 + titleMatches * 2 + Number(currentPromotion) * 2 + freshness,
+            relevant: matches > 0 || contextMatches > 0 || promotionFallback,
+            score: matches * 4 + titleMatches * 3 + Math.min(contextMatches, 5) * 2 + Number(currentPromotion) * 3 + freshness,
         };
     }).filter(({ relevant }) => relevant)
-        .sort((a, b) => compareGuideSources(a.guide, b.guide) || b.score - a.score ||
+        .sort((a, b) => b.score - a.score || (preferS1 ? -1 : 1) * compareGuideSources(a.guide, b.guide) ||
             b.sourceDate - a.sourceDate || (a.guide.priority ?? Infinity) - (b.guide.priority ?? Infinity))
-        .slice(0, 4).map(({ guide }) => guide);
+        .slice(0, limit).map(({ guide }) => guide);
 }
 export const DISCORD_SOURCES = [
     { id: '1467507513816518741', name: 'LogHorizon', label: 'Guilde LogHorizon', comparison: false },

@@ -7,6 +7,7 @@ import {
 } from 'firebase/firestore';
 import { BookOpen, Bot, ChevronDown, CircleHelp, ImagePlus, LockKeyhole, Plus, Save, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
 import { compareGuideSources, DISCORD_SOURCES, guideSource, matchesPromotion, rankGuides } from './data/coachGuides.js';
+import { coachHistoryAnswerLimit, coachHistoryLimit, coachQuestionLimit, selectCoachContext } from './data/coachConversation.js';
 import { inventoryFields, profileLabels } from './data/profileCapture.js';
 import { playerProgressRef, progressFields, sharedProgressRef, updatePlayerProgress } from './data/progressSharing.js';
 import ProfileCapture from './components/ProfileCapture.jsx';
@@ -117,12 +118,14 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
     const [editing, setEditing] = useState(false);
     const [message, setMessage] = useState('');
     const [question, setQuestion] = useState('');
-    const [aiAvailable, setAiAvailable] = useState(false);
+    const [aiVersion, setAiVersion] = useState(0);
+    const aiAvailable = aiVersion > 0;
     const [aiConsent, setAiConsent] = useState(false);
     const [aiUseProgress, setAiUseProgress] = useState(false);
     const [aiBusy, setAiBusy] = useState(false);
     const [aiTurns, setAiTurns] = useState([]);
     const aiRequest = useRef(null);
+    const composer = useRef(null);
     const [draft, setDraft] = useState({});
     const [loadedProfile, setLoadedProfile] = useState(null);
     const [sharing, setSharing] = useState(null);
@@ -164,6 +167,8 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         setAiConsent(false);
         setAiUseProgress(false);
         setAiBusy(false);
+        setQuestion('');
+        setAnswerGuides([]);
         return () => aiRequest.current?.abort();
     }, [uid]);
 
@@ -172,8 +177,8 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         const controller = new AbortController();
         fetch(coachEndpoint, { signal: controller.signal })
             .then((response) => response.ok ? response.json() : null)
-            .then((config) => setAiAvailable(config?.available === true))
-            .catch(() => { if (!controller.signal.aborted) setAiAvailable(false); });
+            .then((config) => setAiVersion(config?.available === true ? Number(config.conversation) || 1 : 0))
+            .catch(() => { if (!controller.signal.aborted) setAiVersion(0); });
         return () => controller.abort();
     }, [section]);
 
@@ -307,12 +312,19 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
     const askCoach = async (event) => {
         event.preventDefault();
         const currentQuestion = question.trim();
-        if (!currentQuestion || aiBusy) return;
-        const hits = rankGuides(allGuides, currentQuestion, progress);
+        if (!currentQuestion || aiRequest.current) return;
+        const history = aiTurns.slice(-coachHistoryLimit).map(({ question: asked, answer, sources }) => ({
+            question: asked,
+            answer: answer.slice(0, coachHistoryAnswerLimit),
+            sourceIds: sources.map((guide) => guide?.id ?? null),
+        }));
+        const useAi = aiAvailable && aiConsent;
+        const hits = useAi ? selectCoachContext(allGuides, currentQuestion, history, aiUseProgress ? progress : {}) :
+            rankGuides(allGuides, currentQuestion, progress);
         setAnswerGuides(hits);
         const localStatus = hits.length ? 'Fiches pertinentes pour ta question' : 'Aucune fiche sourcée trouvée pour cette question.';
         setMessage(localStatus);
-        if (!aiAvailable || !aiConsent) return;
+        if (!useAi) return;
 
         const controller = new AbortController();
         aiRequest.current = controller;
@@ -327,7 +339,7 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                 body: JSON.stringify({
                     consent: true,
                     question: currentQuestion,
-                    previousQuestion: aiTurns.at(-1)?.question,
+                    ...(aiVersion >= 2 ? { history } : { previousQuestion: history.at(-1)?.question }),
                     ...(aiUseProgress ? { promotion: progress.promotion, stage: String(progress.stage ?? '') } : {}),
                 }),
             });
@@ -347,12 +359,17 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                 return;
             }
             const sources = result.sourceIds.map((id) => allGuides.find((guide) => guide.status === 'published' && guide.id === id));
-            setAiTurns((turns) => [...turns.slice(-5), { question: currentQuestion, answer: result.answer, sources }]);
+            setAiTurns((turns) => [...turns, { question: currentQuestion, answer: result.answer, sources }]);
+            setAnswerGuides([]);
             setQuestion('');
         } catch {
             if (!controller.signal.aborted) setMessage('L’IA est momentanément indisponible. ' + localStatus);
         } finally {
-            if (!controller.signal.aborted) setAiBusy(false);
+            if (aiRequest.current === controller) {
+                aiRequest.current = null;
+                setAiBusy(false);
+                composer.current?.focus();
+            }
         }
     };
 
@@ -457,22 +474,45 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         {section === 'ask' && <div className="mx-auto grid max-w-3xl gap-4">
             <section className="lh-panel p-5 md:p-7">
                 <h2 className="mb-1 flex items-center gap-2 text-xl font-bold text-fg"><Bot size={21} />Demander au coach</h2>
-                <p className="mb-4 text-sm text-fg">{aiAvailable ? 'Pose une question sur ta progression et retrouve les fiches citées dans la réponse.' : 'La recherche dans les fiches tient compte de ton profil. Tes questions restent sur cet appareil.'}</p>
+                <p className="mb-4 text-sm text-fg">{aiAvailable ? 'Pose une question, précise ton cas ou demande une autre option.' : 'La recherche dans les fiches tient compte de ton profil. Tes questions restent sur cet appareil.'}</p>
                 {progress.promotion && <p className="mb-4 text-sm text-accent-ink">{progress.promotion}{progress.stage ? ` · Étape ${progress.stage}` : ''}</p>}
-                {aiTurns.length > 0 && <div className="mb-4 grid gap-3" aria-live="polite">
-                    {aiTurns.map(({ question: asked, answer, sources }, index) => <article key={`${index}-${asked}`} className="rounded-xl border border-slate-700 p-3 text-sm text-fg">
-                        <h3 className="mb-2 font-semibold">{asked}</h3>
-                        <p className="whitespace-pre-wrap">{answer}</p>
-                        {sources.map((guide, number) => guide && answer.includes(`[${number + 1}]`) && <details key={guide.id} className="mt-2">
+                {aiTurns.length > 0 && <button type="button" className="mb-4 text-sm text-muted underline"
+                    onClick={() => { setAiTurns([]); setQuestion(''); setAnswerGuides([]); setMessage(''); composer.current?.focus(); }}
+                    disabled={aiBusy}>Nouvelle discussion</button>}
+                <div role="log" aria-label="Conversation avec le coach" className="mb-4 grid gap-4">
+                    {aiTurns.map(({ question: asked, answer, sources }, index) => <article key={`${index}-${asked}`} className="grid gap-2 text-sm text-fg">
+                        <h3 className="max-w-[90%] justify-self-end whitespace-pre-wrap break-words rounded-2xl bg-accent-wash px-4 py-2 font-semibold text-fg">{asked}</h3>
+                        <div className="min-w-0 rounded-2xl border border-slate-700 px-4 py-3">
+                        <p className="whitespace-pre-wrap break-words leading-6">{answer.split(/(\[\d+\])/g).map((part, partIndex) => {
+                            const citation = /^\[(\d+)\]$/.exec(part);
+                            if (!citation || !sources[Number(citation[1]) - 1]) return part;
+                            const id = `coach-source-${index}-${citation[1]}`;
+                            return <button key={partIndex} type="button" className="inline rounded bg-accent-wash px-1 text-xs font-bold text-accent-ink"
+                                aria-label={`Ouvrir la fiche ${citation[1]}`} onClick={() => {
+                                    const source = document.getElementById(id);
+                                    if (source) { source.open = true; source.querySelector('summary')?.focus(); }
+                                }}>{part}</button>;
+                        })}</p>
+                        {sources.map((guide, number) => guide && answer.includes(`[${number + 1}]`) && <details key={guide.id} id={`coach-source-${index}-${number + 1}`} className="mt-2">
                             <summary className="cursor-pointer text-accent-ink">[{number + 1}] {guide.title}</summary>
                             <AdviceCard guide={guide} conflicts={conflicts} stage={progress.stage} />
                         </details>)}
+                        </div>
                     </article>)}
-                    <button type="button" className="justify-self-start text-sm text-muted underline" onClick={() => setAiTurns([])} disabled={aiBusy}>Effacer la conversation de cet écran</button>
-                </div>}
+                    {aiBusy && <article className="grid gap-2 text-sm text-fg">
+                        <p className="max-w-[90%] justify-self-end whitespace-pre-wrap break-words rounded-2xl bg-accent-wash px-4 py-2 font-semibold">{question.trim()}</p>
+                        <p className="text-muted">Le coach consulte les fiches…</p>
+                    </article>}
+                </div>
                 <form onSubmit={askCoach} className="grid gap-3">
                     <label className="grid gap-1.5 text-sm font-semibold text-fg">Ta question
-                        <textarea required rows={3} maxLength={600} value={question} onChange={(event) => setQuestion(event.target.value)}
+                        <textarea ref={composer} required rows={3} maxLength={aiVersion === 1 && aiConsent ? 600 : coachQuestionLimit} readOnly={aiBusy} value={question} onChange={(event) => setQuestion(event.target.value)}
+                            onKeyDown={(event) => {
+                                if (aiAvailable && aiConsent && event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                                    event.preventDefault();
+                                    if (question.trim() && !aiBusy) event.currentTarget.form?.requestSubmit();
+                                }
+                            }}
                             onPaste={(event) => { if (coachCapture.current?.paste(event)) coachCaptureDetails.current.open = true; }}
                             placeholder="Quels esprits améliorer en priorité ?" className="lh-input" />
                     </label>
@@ -480,14 +520,17 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                         <legend className="sr-only">Données envoyées à l’IA</legend>
                         <label className="flex items-start gap-2">
                             <input type="checkbox" className="mt-1" checked={aiConsent} onChange={(event) => setAiConsent(event.target.checked)} disabled={aiBusy} />
-                            <span>J’autorise l’envoi de ma question et de la question précédente à Cloudflare Workers AI. Évite les informations personnelles.</span>
+                            <span>J’autorise l’envoi de mon message {aiVersion >= 2 ? 'et des quatre derniers échanges' : 'et de la question précédente'} à Cloudflare Workers AI. Évite les informations personnelles. La discussion est conservée sur cet écran pendant la session.</span>
                         </label>
                         {aiConsent && <label className="flex items-start gap-2">
                             <input type="checkbox" className="mt-1" checked={aiUseProgress} onChange={(event) => setAiUseProgress(event.target.checked)} disabled={aiBusy} />
                             <span>Inclure ma promotion et mon étape.</span>
                         </label>}
                     </fieldset>}
-                    <button disabled={!question.trim() || aiBusy} className="lh-primary justify-self-start">{aiBusy ? 'Le coach consulte les fiches…' : aiAvailable && aiConsent ? 'Demander à l’IA' : 'Chercher dans les fiches'}</button>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <button disabled={!question.trim() || aiBusy} className="lh-primary">{aiBusy ? 'Envoi en cours…' : aiAvailable && aiConsent ? 'Envoyer' : 'Chercher dans les fiches'}</button>
+                        {aiBusy && <button type="button" className="text-sm text-accent-ink underline" onClick={() => aiRequest.current?.abort()}>Arrêter</button>}
+                    </div>
                 </form>
             </section>
             {loadedProfile === uid && <details ref={coachCaptureDetails} className="lh-panel p-4">
