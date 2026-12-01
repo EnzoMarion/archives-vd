@@ -51,6 +51,15 @@ test('uses the saved promotion for short questions and answers from a guide with
     assert.match(buildGuideReply('Salut !', []).answer, /^Salut/);
 });
 
+test('only offers reporting when a question has no matching guide', () => {
+    const profile = { promotion: 'Nox Sombre', stage: '947' };
+    assert.equal(buildGuideReply('Quel bonus dans le nouveau mode ?', [], profile).missingAnswer, true);
+    assert.ok(!buildGuideReply('Quelle est ma prochaine promotion ?', []).missingAnswer);
+    assert.ok(!buildGuideReply('Salut !', []).missingAnswer);
+    assert.ok(!buildGuideReply('Et si je rate ?', [guides[0]], profile).missingAnswer);
+    assert.ok(!buildGuideReply('Où mettre mes diamants ?', [{ advice: 'Vise Terra.' }], profile).missingAnswer);
+});
+
 test('finds the dedicated sourced guide for each of the 17 audited gaps', () => {
     const catalog = withSystemGuides(guides, systemGuides);
     const cases = [

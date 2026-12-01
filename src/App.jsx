@@ -20,6 +20,7 @@ import {
 import Season5RecipeBook from './components/Season5RecipeBook.jsx';
 import CoachPage from './CoachPage.jsx';
 import AdminPlayerProgress from './components/AdminPlayerProgress.jsx';
+import AdminCoachFeedback from './components/AdminCoachFeedback.jsx';
 
 // --- CONFIG FIREBASE ---
 const firebaseConfig = {
@@ -750,9 +751,11 @@ const AdminPage = ({
             <nav aria-label="Sections de l’administration" className="lh-subnav">
                 <button type="button" aria-current={adminSection === 'archives' ? 'page' : undefined} onClick={() => setAdminSection('archives')}>Archives VD</button>
                 <button type="button" aria-current={adminSection === 'players' ? 'page' : undefined} onClick={() => setAdminSection('players')}>Suivi des joueurs</button>
+                <button type="button" aria-current={adminSection === 'reports' ? 'page' : undefined} onClick={() => setAdminSection('reports')}>Questions sans réponse</button>
             </nav>
 
-            {adminSection === 'players' ? <AdminPlayerProgress db={db} appId={appId} /> : <>
+            {adminSection === 'players' ? <AdminPlayerProgress db={db} appId={appId} />
+                : adminSection === 'reports' ? <AdminCoachFeedback db={db} appId={appId} /> : <>
             <Card className={`p-6 md:p-8 space-y-6 shadow-2xl bg-gradient-to-br ${activeTheme.panelGradient}`}>
                 <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                     <div className="space-y-2">

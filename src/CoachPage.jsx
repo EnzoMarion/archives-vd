@@ -9,6 +9,7 @@ import { BookOpen, Bot, ChevronDown, CircleHelp, ImagePlus, LockKeyhole, Plus, S
 import { compareGuideSources, DISCORD_SOURCES, GUIDE_PUBLICATIONS, guideSource, matchesPromotion, withSystemGuides } from './data/coachGuides.js';
 import { systemGuides } from './data/coachSystemGuides.js';
 import { buildGuideReply, coachHistoryAnswerLimit, coachHistoryLimit, coachQuestionLimit, selectCoachContext } from './data/coachConversation.js';
+import { coachReportsRef } from './data/coachFeedback.js';
 import { inventoryFields, profileLabels } from './data/profileCapture.js';
 import { playerProgressRef, progressFields, sharedProgressRef, updatePlayerProgress } from './data/progressSharing.js';
 import ProfileCapture from './components/ProfileCapture.jsx';
@@ -81,6 +82,20 @@ function AdviceCard({ guide, conflicts, stage }) {
 
 function Field({ label, value, onChange, placeholder = '', type = 'text' }) {
     return <label className="grid gap-1.5 text-xs text-muted"><span>{label}</span><input type={type} value={value || ''} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-fg placeholder:text-muted" /></label>;
+}
+
+function MissingAnswerReport({ status, onSend }) {
+    return <div className="mt-3 border-t border-slate-800 pt-3">
+        {status === 'sent'
+            ? <p role="status" className="text-sm text-accent-ink">Signalement envoyé. Merci !</p>
+            : <>
+                <button type="button" disabled={status === 'sending'} onClick={onSend} className="lh-filter min-h-11 disabled:opacity-50">
+                    {status === 'sending' ? 'Envoi en cours…' : 'Signaler une réponse manquante'}
+                </button>
+                <p className="mt-1 text-xs text-muted">L’administrateur recevra cette question.</p>
+                {status === 'failed' && <p role="alert" className="mt-1 text-sm text-danger-ink">L’envoi a échoué. Tu peux réessayer.</p>}
+            </>}
+    </div>;
 }
 
 function KnowledgeEditor({ onSave, onCancel }) {
@@ -325,7 +340,8 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         const useAi = aiAvailable && aiConsent;
         const hits = selectCoachContext(allGuides, currentQuestion, history, progress);
         const saveReply = (reply) => {
-            setAiTurns((turns) => [...turns, { question: currentQuestion, ...reply }]);
+            const reportId = reply.missingAnswer ? doc(coachReportsRef(db, appId)).id : null;
+            setAiTurns((turns) => [...turns, { question: currentQuestion, ...reply, reportId }]);
             setQuestion('');
         };
         const replyFromGuide = () => saveReply(buildGuideReply(currentQuestion, hits, progress));
@@ -373,6 +389,19 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                 setAiBusy(false);
                 composer.current?.focus();
             }
+        }
+    };
+
+    const reportMissingAnswer = async ({ reportId, question: asked, reportStatus }) => {
+        if (!reportId || reportStatus === 'sending' || reportStatus === 'sent' || !isVerifiedMember) return;
+        const updateStatus = (status) => setAiTurns((turns) => turns.map((turn) =>
+            turn.reportId === reportId && turn.reportStatus !== 'sent' ? { ...turn, reportStatus: status } : turn));
+        updateStatus('sending');
+        try {
+            await setDoc(doc(coachReportsRef(db, appId), reportId), { question: asked, createdAt: serverTimestamp() });
+            updateStatus('sent');
+        } catch {
+            updateStatus('failed');
         }
     };
 
@@ -488,7 +517,7 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                         onClick={() => void askCoach(example)}>{example}</button>)}
                 </div>}
                 <div role="log" aria-label="Conversation avec le coach" className="mb-4 grid gap-4">
-                    {aiTurns.map(({ question: asked, answer, sources }, index) => <article key={`${index}-${asked}`} className="grid gap-2 text-sm text-fg">
+                    {aiTurns.map(({ question: asked, answer, sources, reportId, reportStatus }, index) => <article key={`${index}-${asked}`} className="grid gap-2 text-sm text-fg">
                         <h3 className="max-w-[90%] justify-self-end whitespace-pre-wrap break-words rounded-2xl bg-accent-wash px-4 py-2 font-semibold text-fg">{asked}</h3>
                         <div className="min-w-0 rounded-2xl border border-slate-700 px-4 py-3">
                         <p className="whitespace-pre-wrap break-words leading-6">{answer.split(/(\[\d+\])/g).map((part, partIndex) => {
@@ -505,6 +534,8 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                             <summary className="cursor-pointer text-accent-ink">[{number + 1}] {guide.title}</summary>
                             <AdviceCard guide={guide} conflicts={conflicts} stage={progress.stage} />
                         </details>)}
+                        {reportId && <MissingAnswerReport status={reportStatus}
+                            onSend={() => void reportMissingAnswer({ reportId, question: asked, reportStatus })} />}
                         </div>
                     </article>)}
                     {aiBusy && <article className="grid gap-2 text-sm text-fg">

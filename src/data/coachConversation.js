@@ -103,10 +103,11 @@ export function buildGuideReply(question, guides, profile = {}) {
 
     const [mainGuide] = guides;
     if (!mainGuide) {
-        const answer = !profile.promotion && (nextPromotionQuestion.test(text) || isGeneralProgress(text))
+        const needsPromotion = !profile.promotion && (nextPromotionQuestion.test(text) || isGeneralProgress(text));
+        const answer = needsPromotion
             ? 'Tu es à quelle promotion et à quelle étape ? Tu peux aussi les ajouter dans « Ma progression ».'
             : 'Je n’ai pas encore de conseil précis pour ça. Quel boss, objet ou écran du jeu veux-tu qu’on regarde ?';
-        return { answer, sources: [] };
+        return { answer, sources: [], missingAnswer: !needsPromotion };
     }
     if (failedAttemptQuestion.test(text) && mainGuide.nextPromotion) {
         return mainGuide.onFailure

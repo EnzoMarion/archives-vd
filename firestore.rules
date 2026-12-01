@@ -59,5 +59,16 @@ service cloud.firestore {
       allow create: if isArchiveAdmin();
       allow update, delete: if isArchiveAdmin();
     }
+
+    match /artifacts/archives-vd-loghorizon/private/coachFeedback/reports/{reportId} {
+      allow create: if isCoachMember()
+        && request.resource.data.keys().hasAll(['question', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['question', 'createdAt'])
+        && request.resource.data.question is string
+        && request.resource.data.question.size() > 0
+        && request.resource.data.question.size() <= 1000
+        && request.resource.data.createdAt == request.time;
+      allow read, delete: if isArchiveAdmin();
+    }
   }
 }
