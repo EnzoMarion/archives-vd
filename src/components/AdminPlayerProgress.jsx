@@ -52,7 +52,7 @@ export default function AdminPlayerProgress({ db, appId }) {
         <header className="lh-page-heading">
             <div>
                 <h1 id="player-progress-heading">Suivi des joueurs</h1>
-                <p className="mt-2 text-sm text-muted">Progression déclarée par les membres qui ont activé le partage.</p>
+                <p className="mt-2 text-sm text-muted">Progression que les membres ont partagée avec toi.</p>
             </div>
             {players && <p className="text-sm font-semibold text-fg">{players.length} {players.length === 1 ? 'profil partagé' : 'profils partagés'}</p>}
         </header>
@@ -97,7 +97,7 @@ export default function AdminPlayerProgress({ db, appId }) {
                     {player ? <article className="lh-panel min-w-0 space-y-4 p-4 sm:p-5" aria-labelledby="selected-player-progress">
                         <header>
                             <h2 id="selected-player-progress" className="break-words text-xl font-bold text-fg">{playerName(player)}</h2>
-                            {player.updatedAt && <p className="mt-1 text-sm text-muted">Synchronisé le {lastSync.format(player.updatedAt.toDate())}</p>}
+                            {player.updatedAt && <p className="mt-1 text-sm text-muted">Mis à jour le {lastSync.format(player.updatedAt.toDate())}</p>}
                         </header>
                         <dl className="lh-profile-stats">
                             {['promotion', 'stage', 'diamonds', 'emeralds'].map((field) => <div key={field}>

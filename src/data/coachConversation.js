@@ -1,4 +1,4 @@
-import { guideSource, normalizeGuideText, rankGuides } from './coachGuides.js';
+import { compareGuideSources, guideSource, matchesPromotion, normalizeGuideText, rankGuides } from './coachGuides.js';
 
 export const coachHistoryLimit = 4;
 export const coachQuestionLimit = 1000;
@@ -30,6 +30,16 @@ const specialisedTopics = [
 ];
 
 const promotionQuestion = /\b(?:repere|tenter|reussir|promotion|comment passer|pour passer)\b/u;
+const nextPromotionQuestion = /\b(?:prochaines?|suivantes?) (?:promos?|promotions?)\b|\b(?:promo|promotion) suivante\b/u;
+const failedAttemptQuestion = /^(?:et\s+)?(?:si j['’]?(?:echoue|ai echoue)|si je (?:rate|perds|meurs)|j['’]ai (?:echoue|rate)|que faire si je (?:rate|perds|meurs))[\s!.?]*$/u;
+const generalProgressQuestion = /^(?:(?:avec mon profil|a mon (?:etape|niveau)),?\s*)?(?:je (?:fais|monte|ameliore|priorise) quoi|quoi (?:faire|monter|ameliorer|prioriser)|qu.est.ce que je (?:monte|fais|dois faire|dois monter)|que dois-je (?:faire|monter|ameliorer)|comment (?:avancer|progresser)|par quoi (?:commencer|je commence))(?:(?:\s|[,.;!?])+(?:maintenant|en premier|en priorite|avec mon profil|a mon (?:etape|niveau)|pour avancer|pour progresser))*[\s?.!]*$/u;
+
+const isGeneralProgress = (text) => generalProgressQuestion.test(text);
+
+function sortPromotionGuides(a, b) {
+    return Number(Boolean(b.nextPromotion)) - Number(Boolean(a.nextPromotion)) ||
+        compareGuideSources(a, b) || (Number(a.priority) || Infinity) - (Number(b.priority) || Infinity);
+}
 
 export function selectCoachContext(guides, question, history = [], profile = {}) {
     const text = normalizeGuideText(question);
@@ -47,6 +57,10 @@ export function selectCoachContext(guides, question, history = [], profile = {})
     const inheritedCurrencies = currencies.filter(([pattern]) => pattern.test(normalizeGuideText(context))).map(([, category]) => category);
     const categories = directCurrencies.length ? directCurrencies : inheritedCurrencies;
     const eligible = guides.filter((guide) => guide.status === 'published' && guideSource(guide));
+    if (failedAttemptQuestion.test(text)) {
+        const previousGuide = eligible.find((guide) => last?.sourceIds?.includes(guide.id) && guide.nextPromotion);
+        if (previousGuide) return [previousGuide];
+    }
     const promotionText = ` ${text.replace(/[^a-z0-9 ]+/g, ' ')} `;
     const promotionTargets = promotionQuestion.test(text) ? eligible.filter((guide) => {
         const target = normalizeGuideText(guide.nextPromotion || '').replace(/[^a-z0-9 ]+/g, ' ');
@@ -57,6 +71,12 @@ export function selectCoachContext(guides, question, history = [], profile = {})
     const requiredTopics = explicitTopics.length ? explicitTopics : specialisedTopics.filter(([pattern]) => pattern.test(normalizeGuideText(context)));
     const topicGuides = requiredTopics.length ? eligible.filter((guide) =>
         requiredTopics.some(([, pattern]) => pattern.test(normalizeGuideText([guide.title, guide.tags].join(' '))))) : eligible;
+    if (!requiredTopics.length && !categories.length && !promotionTargets.length &&
+        (nextPromotionQuestion.test(text) || isGeneralProgress(text))) {
+        return eligible.filter((guide) => matchesPromotion(guide, profile.promotion) &&
+            (guide.category === 'Promotions / étapes' || (!nextPromotionQuestion.test(text) && guide.category === 'Diamants')))
+            .sort(sortPromotionGuides).slice(0, 4);
+    }
     const scope = explicitTopics.length ? topicGuides : categories.length ? topicGuides.filter((guide) => categories.includes(guide.category)) :
         promotionTargets.length ? eligible.filter((guide) => promotionTargets.some((target) =>
             target.nextPromotion === guide.nextPromotion || (target.promotion && target.promotion === guide.promotion))) :
@@ -70,4 +90,48 @@ export function selectCoachContext(guides, question, history = [], profile = {})
         : [];
     return [...new Map([referenced, ...ranking.slice(0, 4), ...sameTopicS1, ...ranking.slice(4, 5)].filter(Boolean)
         .map((guide) => [guide.id, guide])).values()].slice(0, 6);
+}
+
+export function buildGuideReply(question, guides, profile = {}) {
+    const text = normalizeGuideText(question);
+    if (/^(?:salut|bonjour|coucou|hello|yo)(?: coach)?[\s!.]*$/u.test(text)) {
+        return { answer: 'Salut ! Tu veux qu’on regarde ta prochaine promotion, quoi améliorer ou où dépenser tes ressources ?', sources: [] };
+    }
+    if (/^(?:ok )?merci(?: beaucoup)?[\s!.]*$/u.test(text)) {
+        return { answer: 'Avec plaisir ! Dis-moi ce qui te bloque si tu veux qu’on regarde la suite.', sources: [] };
+    }
+
+    const [mainGuide] = guides;
+    if (!mainGuide) {
+        const answer = !profile.promotion && (nextPromotionQuestion.test(text) || isGeneralProgress(text))
+            ? 'Tu es à quelle promotion et à quelle étape ? Tu peux aussi les ajouter dans « Ma progression ».'
+            : 'Je n’ai pas encore de conseil précis pour ça. Quel boss, objet ou écran du jeu veux-tu qu’on regarde ?';
+        return { answer, sources: [] };
+    }
+    if (failedAttemptQuestion.test(text) && mainGuide.nextPromotion) {
+        return mainGuide.onFailure
+            ? { answer: `${mainGuide.onFailure} [1]`, sources: [mainGuide] }
+            : { answer: 'Tu meurs avant la fin ou tu arrives au bout du temps sans battre le boss ?', sources: [] };
+    }
+
+    const next = matchesPromotion(mainGuide, profile.promotion) && mainGuide.nextPromotion;
+    const stage = String(profile.stage ?? '').trim();
+    const target = Number(mainGuide.stageTarget);
+    const stageContext = next && /^\d+$/.test(stage) && Number.isSafeInteger(target) && target > 0;
+    const introduction = stageContext
+        ? `À l’étape ${stage}, ${target > Number(stage) ? `tu es à ${target - Number(stage)} étapes du repère conseillé pour ${next}` : `tu as atteint le repère conseillé pour ${next}`}. [1]`
+        : '';
+    const related = isGeneralProgress(text) && guides.find((guide) => guide.category === 'Diamants' && guide.id !== mainGuide.id);
+    const sources = related ? [mainGuide, related] : [mainGuide];
+    return {
+        answer: [
+            introduction,
+            `${mainGuide.advice} [1]`,
+            mainGuide.conditions && `${mainGuide.conditions} [1]`,
+            mainGuide.onFailure && `${mainGuide.onFailure} [1]`,
+            mainGuide.exceptions && `${mainGuide.exceptions} [1]`,
+            related && `${related.advice} [2]`,
+        ].filter(Boolean).join('\n\n'),
+        sources,
+    };
 }

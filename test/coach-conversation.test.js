@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { selectCoachContext } from '../src/data/coachConversation.js';
+import { buildGuideReply, selectCoachContext } from '../src/data/coachConversation.js';
 import { guideSource, withSystemGuides } from '../src/data/coachGuides.js';
 import { systemGuides } from '../src/data/coachSystemGuides.js';
 
@@ -20,6 +20,35 @@ test('a promotion achieved by the player is context, not the next boss they are 
     assert.equal(selectCoachContext(guides, 'Je viens de passer Métal démoniaque. Quel objectif pour Hi, Ku et Na ?')[0]?.id, 'familiers');
     assert.equal(selectCoachContext(guides, 'Je viens de passer Ragnablood, je vise quel niveau pour les reliques ?')[0]?.id, 'reliques');
     assert.equal(selectCoachContext(guides, 'Comment passer Gigarock si je bloque au bouclier ?')[0]?.id, 'boss');
+});
+
+test('uses the saved promotion for short questions and answers from a guide without the model', () => {
+    const profile = { promotion: 'Nox Sombre', stage: '947' };
+    const milestone = makeGuide('abysses', {
+        title: 'Abysses Bleues', category: 'Promotions / étapes', promotion: 'Nox Sombre / Dark Nox',
+        nextPromotion: 'Abysses Bleues', stageTarget: 955, advice: 'Vise l’étape 955.',
+        onFailure: 'Regarde si tu manques de temps ou de survie.',
+    });
+    const diamonds = makeGuide('terra', {
+        title: 'Diamants pour Terra', promotion: 'Nox Sombre', category: 'Diamants', advice: 'Vise Terra si elle te manque.',
+    });
+    const catalog = [...guides, milestone, diamonds];
+    for (const question of ['Quelle est ma prochaine promotion ?', 'c’est quoi la prochaine promo ?', 'Quoi faire ?', 'Que dois-je améliorer en priorité ?']) {
+        const hits = selectCoachContext(catalog, question, [], profile);
+        assert.equal(hits[0]?.id, milestone.id, question);
+        assert.match(buildGuideReply(question, hits, profile).answer, /8 étapes.*Abysses Bleues.*\[1\]/);
+    }
+    const question = 'Quoi améliorer en premier ?';
+    const answer = buildGuideReply(question, selectCoachContext(catalog, question, [], profile), profile);
+    assert.match(answer.answer, /Vise Terra si elle te manque\. \[2\]/);
+    assert.deepEqual(answer.sources.map(({ id }) => id), ['abysses', 'terra']);
+    const followUp = 'Et si je rate ?';
+    const history = [{ question, sourceIds: ['abysses', 'terra'] }];
+    const related = selectCoachContext(catalog, followUp, history, profile);
+    assert.equal(buildGuideReply(followUp, related, profile).answer, 'Regarde si tu manques de temps ou de survie. [1]');
+    assert.match(buildGuideReply('Quoi faire ?', []).answer, /quelle promotion/);
+    assert.match(buildGuideReply('Je bloque', [], profile).answer, /Quel boss, objet ou écran/);
+    assert.match(buildGuideReply('Salut !', []).answer, /^Salut/);
 });
 
 test('finds the dedicated sourced guide for each of the 17 audited gaps', () => {

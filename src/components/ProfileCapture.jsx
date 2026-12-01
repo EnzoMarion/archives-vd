@@ -42,10 +42,10 @@ export default function ProfileCapture({ ref, progress, onApply, saving, sharing
         }
         scanning.current = true;
         setReading(true);
-        setStatus('Ouverture du lecteur…');
+        setStatus('Préparation des captures…');
         try {
             const { readProfileCaptures } = await import('../data/readProfileCaptures.js');
-            const found = await readProfileCaptures(images, (index) => setStatus(`Analyse ${index} / ${images.length}…`));
+            const found = await readProfileCaptures(images, (index) => setStatus(`Lecture de l’image ${index} sur ${images.length}…`));
             const merged = { ...detections };
             for (const [key, variants] of Object.entries(found)) {
                 merged[key] = [...new Set([...(merged[key] ?? []), ...variants])];
@@ -60,10 +60,10 @@ export default function ProfileCapture({ ref, progress, onApply, saving, sharing
                 ]));
             });
             const count = Object.keys(found).length;
-            const result = count ? `${count} ${count === 1 ? 'champ détecté' : 'champs détectés'} dans cet ajout.` : 'Aucune donnée reconnue dans cet ajout. Essaie une capture de l’écran concerné, avec le texte visible.';
-            setStatus(result + (images.length < chosen.length ? ' Certains fichiers ne respectent pas le format ou la taille autorisés.' : ''));
+            const result = count ? 'Vérifie ou corrige les informations trouvées ci-dessous.' : 'Je n’ai rien pu lire. Essaie une capture où les chiffres ou les noms sont bien visibles.';
+            setStatus(result + (images.length < chosen.length ? ' Certaines images ont été ignorées. Utilise des PNG, JPEG ou WebP de 10 Mo maximum.' : ''));
         } catch {
-            setStatus('Le lecteur n’a pas pu terminer. Réessaie ou utilise la saisie manuelle.');
+            setStatus('Impossible de lire la capture. Essaie une autre image ou modifie ta progression à la main.');
         } finally {
             scanning.current = false;
             setReading(false);
@@ -107,7 +107,7 @@ export default function ProfileCapture({ ref, progress, onApply, saving, sharing
                 <ImagePlus size={17} />{reading ? 'Analyse en cours…' : files.length ? 'Ajouter des captures' : 'Importer mes captures'}
             </button>
         </div>
-        <p className="mt-3 flex items-center gap-2 text-xs text-muted"><LockKeyhole size={14} /> Analyse sur cet appareil. Seules les valeurs confirmées sont enregistrées.</p>
+        <p className="mt-3 flex items-center gap-2 text-xs text-muted"><LockKeyhole size={14} /> Tes images restent sur ton appareil. Le site enregistre les informations que tu confirmes.</p>
         {status && <p role="status" className="mt-3 text-sm text-accent-ink">{status}</p>}
         {files.length > 0 && <div className="mt-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm text-fg">

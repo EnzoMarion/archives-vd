@@ -47,10 +47,10 @@ const isAuthorizedGoogleUser = (user) => Boolean(
 
 const getGoogleAuthErrorMessage = (error) => {
     if (error?.code === 'auth/unauthorized-domain') {
-        return 'Ce domaine n’est pas autorisé dans Firebase Authentication. Ajoute-le dans Authentication → Settings → Authorized domains.';
+        return 'La connexion Google n’est pas disponible depuis cette adresse. Contacte l’administration du site.';
     }
     if (error?.code === 'auth/operation-not-allowed') {
-        return 'La connexion Google n’est pas activée dans Firebase Authentication.';
+        return 'La connexion Google est désactivée pour le moment.';
     }
     if (error?.code === 'auth/popup-blocked') {
         return 'Le navigateur a bloqué la fenêtre Google. Autorise les fenêtres pop-up pour ce site, puis réessaie.';
@@ -61,7 +61,7 @@ const getGoogleAuthErrorMessage = (error) => {
     if (error?.code === 'auth/network-request-failed') {
         return 'Connexion réseau impossible pendant la connexion Google. Vérifie ta connexion et réessaie.';
     }
-    return `La connexion Google a échoué${error?.code ? ` (${error.code})` : ''}. Vérifie la configuration Firebase puis réessaie.`;
+    return 'Impossible de se connecter avec Google. Réessaie dans un instant.';
 };
 
 // --- CONSTS / UTILS ---
@@ -1548,14 +1548,14 @@ export default function App() {
                     not_member: 'Ton compte Discord ne fait pas partie de LogHorizon.',
                     access_denied: 'Connexion Discord annulée.',
                     invalid_state: 'La tentative de connexion a expiré. Relance-la depuis le coach.',
-                    discord_token_exchange_failed: 'Discord a refusé l’échange du code de connexion (discord_token_exchange_failed).',
-                    discord_profile_lookup_failed: 'La lecture du profil ou du rôle Discord a échoué (discord_profile_lookup_failed).',
-                    firebase_token_signing_failed: 'Le serveur n’a pas pu signer la session Firebase (firebase_token_signing_failed).',
+                    discord_token_exchange_failed: 'La connexion Discord n’a pas abouti. Relance-la depuis le coach.',
+                    discord_profile_lookup_failed: 'Impossible de vérifier ton rôle sur le Discord de LogHorizon. Réessaie dans un instant.',
+                    firebase_token_signing_failed: 'Impossible de te connecter au coach pour le moment. Réessaie dans un instant.',
                 };
-                setDiscordAuthError(Object.hasOwn(messages, error) ? messages[error] : 'Le serveur de connexion Discord a renvoyé une erreur.');
+                setDiscordAuthError(Object.hasOwn(messages, error) ? messages[error] : 'La connexion Discord a échoué. Réessaie dans un instant.');
                 return;
             }
-            signInWithCustomToken(auth, token).catch(() => setDiscordAuthError('Session Discord non créée. Réessaie.'));
+            signInWithCustomToken(auth, token).catch(() => setDiscordAuthError('Impossible de terminer la connexion avec Discord. Réessaie.'));
         });
     }, []);
 
