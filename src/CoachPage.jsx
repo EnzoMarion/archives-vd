@@ -6,7 +6,7 @@ import {
     serverTimestamp, setDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { BookOpen, Bot, ChevronDown, CircleHelp, ImagePlus, LockKeyhole, Plus, Save, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
-import { compareGuideSources, DISCORD_SOURCES, guideSource, matchesPromotion, rankGuides } from './data/coachGuides.js';
+import { compareGuideSources, DISCORD_SOURCES, guideSource, matchesPromotion } from './data/coachGuides.js';
 import { coachHistoryAnswerLimit, coachHistoryLimit, coachQuestionLimit, selectCoachContext } from './data/coachConversation.js';
 import { inventoryFields, profileLabels } from './data/profileCapture.js';
 import { playerProgressRef, progressFields, sharedProgressRef, updatePlayerProgress } from './data/progressSharing.js';
@@ -319,12 +319,13 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
             sourceIds: sources.map((guide) => guide?.id ?? null),
         }));
         const useAi = aiAvailable && aiConsent;
-        const hits = useAi ? selectCoachContext(allGuides, currentQuestion, history, aiUseProgress ? progress : {}) :
-            rankGuides(allGuides, currentQuestion, progress);
+        const searchProfile = useAi && !aiUseProgress ? {} : progress;
+        const hits = selectCoachContext(allGuides, currentQuestion, useAi ? history : [], searchProfile);
         setAnswerGuides(hits);
         const localStatus = hits.length ? 'Fiches pertinentes pour ta question' : 'Aucune fiche sourcée trouvée pour cette question.';
         setMessage(localStatus);
         if (!useAi) return;
+        if (aiVersion === 1 && allGuides.length && !hits.length) return;
 
         const controller = new AbortController();
         aiRequest.current = controller;

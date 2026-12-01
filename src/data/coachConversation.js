@@ -9,6 +9,28 @@ const currencies = [
     [/\b(?:emeraudes?|emeralds?)\b/u, 'Émeraudes'],
 ];
 
+// These mechanics need a dedicated source. A passing mention in another guide is insufficient.
+const specialisedTopics = [
+    [/\b(?:atk|degats? critiques?|statistiques? de combat)\b.*\b(?:or|gold)\b|\b(?:or|gold)\b.*\b(?:atk|degats? critiques?|statistiques?)\b/u, /\b(?:statistiques? de combat|or et statistiques|combat stats)\b/u],
+    [/\b(?:points? de croissance|growth points?)\b/u, /\b(?:points? de croissance|growth points?)\b/u],
+    [/\b(?:journal (?:d['’ ]?)?entrainement|surpoints?|training diary)\b/u, /\b(?:journal (?:d['’ ]?)?entrainement|surpoints?|training diary)\b/u],
+    [/\b(?:des? (?:et|pour les) options? de promotion|options? de promotion|promotion options)\b/u, /\b(?:options? de promotion|promotion options)\b/u],
+    [/\b(?:pouvoir latent|latent power)\b/u, /\b(?:pouvoir latent|latent power)\b/u],
+    [/\b(?:resonance|heritage)\b.*\b(?:orbe noire|black orb)\b|\b(?:orbe noire|black orb)\b.*\b(?:resonance|heritage)\b/u, /\b(?:orbe noire|black orb)\b.*\b(?:resonance|heritage)\b|\b(?:resonance|heritage)\b.*\b(?:orbe noire|black orb)\b/u],
+    [/\b(?:equipement des? compagnons?|compagnons?.*equipements?)\b/u, /\b(?:equipement des? compagnons?|companion equipment)\b/u],
+    [/\b(?:specialisation des? competences?|skill specialization)\b/u, /\b(?:specialisation des? competences?|skill specialization)\b/u],
+    [/\bbetes?\b.*\b(?:eveil\w*|anciens?)\b|\b(?:eveil\w*|anciens?)\b.*\bbetes?\b/u, /\bbetes?\b.*\b(?:eveil\w*|anciens?)\b|\b(?:eveil\w*|anciens?)\b.*\bbetes?\b/u],
+    [/\b(?:fissure dimensionnelle|spacetime (?:rift|fracture)|fragment de l.espace-temps)\b/u, /\b(?:fissure dimensionnelle|spacetime (?:rift|fracture)|fragment de l.espace-temps)\b/u],
+    [/\b(?:foret cyclique|foret de la circulation|cyclic forest)\b/u, /\b(?:foret cyclique|foret de la circulation|cyclic forest)\b/u],
+    [/\b(?:mine|grotte d.entrainement|training cave)\b/u, /\b(?:mine|grotte d.entrainement|training cave)\b/u],
+    [/\b(?:vallee du dragon|bete divine|dragon valley)\b/u, /\b(?:vallee du dragon|bete divine|dragon valley)\b/u],
+    [/\b(?:astrologi(?:e|que)s?|astrology)\b/u, /\b(?:astrologi(?:e|que)s?|astrology)\b/u],
+    [/\b(?:noeud|nœud)\b.*\bconstellations?\b/u, /\bconstellations?\b/u],
+    [/\b(?:boutique|shop)\b.*\b(?:evenement|event)\b/u, /\b(?:boutique|shop)\b.*\b(?:evenement|event)\b|\b(?:evenement|event)\b.*\b(?:boutique|shop)\b/u],
+];
+
+const promotionQuestion = /\b(?:repere|tenter|reussir|promotion|comment passer|pour passer)\b/u;
+
 export function selectCoachContext(guides, question, history = [], profile = {}) {
     const text = normalizeGuideText(question);
     const directCurrencies = /\bpoussiere de diamants?\b/u.test(text) ? [] :
@@ -26,14 +48,18 @@ export function selectCoachContext(guides, question, history = [], profile = {})
     const categories = directCurrencies.length ? directCurrencies : inheritedCurrencies;
     const eligible = guides.filter((guide) => guide.status === 'published' && guideSource(guide));
     const promotionText = ` ${text.replace(/[^a-z0-9 ]+/g, ' ')} `;
-    const promotionTargets = /\b(?:promotion|repere|passer|tenter)\b/u.test(text) ? eligible.filter((guide) => {
+    const promotionTargets = promotionQuestion.test(text) ? eligible.filter((guide) => {
         const target = normalizeGuideText(guide.nextPromotion || '').replace(/[^a-z0-9 ]+/g, ' ');
         return target && promotionText.includes(` ${target} `);
     }) : [];
-    const scope = categories.length ? eligible.filter((guide) => categories.includes(guide.category)) :
+    const askForNewPromotion = /\b(?:reussir|tenter|passer)\s+(?:la\s+)?(?:promotion\s+)(?:[a-z]+\s+){0,3}[a-z]+[\s?.!]*$/u.test(text);
+    const requiredTopics = specialisedTopics.filter(([pattern]) => pattern.test(text));
+    const topicGuides = requiredTopics.length ? eligible.filter((guide) =>
+        requiredTopics.some(([, pattern]) => pattern.test(normalizeGuideText([guide.title, guide.tags].join(' '))))) : eligible;
+    const scope = categories.length ? topicGuides.filter((guide) => categories.includes(guide.category)) :
         promotionTargets.length ? eligible.filter((guide) => promotionTargets.some((target) =>
             target.nextPromotion === guide.nextPromotion || (target.promotion && target.promotion === guide.promotion))) :
-            eligible;
+            askForNewPromotion ? [] : topicGuides;
     const ranking = rankGuides(scope, question, profile, { limit: 6, context, preferS1: /\bs1\b/u.test(text) });
     const referenceId = requestedCitation ? last?.sourceIds?.[Number(requestedCitation[1]) - 1] : '';
     const referenced = eligible.find(({ id }) => id === referenceId);

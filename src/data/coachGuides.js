@@ -6,11 +6,12 @@ export function matchesPromotion(guide, promotion) {
         .some((name) => normalizeGuideText(name) === normalizeGuideText(promotion)));
 }
 
-const ignored = new Set('quel quelle quels quelles avec pour comment quand quoi dois faire dans faut les des mes mon ton une est que qui cette suis deja peux peut pas oui non ou jai vais lui eux cela tres plus juste apres avant serais serait veux pourquoi bonjour merci maintenant plutot entre conseille conseillez mot passe'.split(' '));
+const ignored = new Set('quel quelle quels quelles avec pour comment quand quoi dois faire dans faut les des mes mon ton une est que qui cette suis deja peux peut pas oui non ou jai vais lui eux cela tres plus juste apres avant serais serait veux pourquoi bonjour merci maintenant plutot entre conseille conseillez mot passe viens vaut temp demain'.split(' '));
 const aliases = { diams: 'diamant', diamond: 'diamant', diamonds: 'diamant', emerald: 'emeraude', emeralds: 'emeraude', farm: 'farm', farmer: 'farm', farming: 'farm', fami: 'familier', familiers: 'familier' };
+const shortTerms = /^(?:bo|hi|ku|na|s[12]|m1|[ae]\d)$/u;
 const words = (value) => [...new Set((normalizeGuideText(value).match(/[a-z0-9]+/g) || [])
     .map((term) => aliases[term] ?? (term.length > 3 && !term.endsWith('ss') ? term.replace(/s$/, '') : term))
-    .filter((term) => !ignored.has(term) && (term.length >= 3 || /^(?:bo|s[12]|m1|[ae]\d)$/u.test(term))))];
+    .filter((term) => !ignored.has(term) && (term.length >= 3 || shortTerms.test(term))))];
 
 export function rankGuides(guides, question, profile = {}, { limit = 4, preferS1 = false, context = '' } = {}) {
     const normalizedQuestion = normalizeGuideText(question);
