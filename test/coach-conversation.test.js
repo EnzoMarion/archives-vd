@@ -81,8 +81,7 @@ test('finds the dedicated sourced guide for each of the 17 audited gaps', () => 
         ['event-shop', 'Que vaut le coup dans la boutique de l’événement saisonnier de décembre ?'],
         ['crimson-knight', 'Quel build et quel niveau pour réussir la promotion Crimson Knight ?'],
     ];
-    assert.equal(systemGuides.length, cases.length);
-    assert.equal(new Set(systemGuides.map(({ id }) => id)).size, cases.length);
+    assert.equal(new Set(systemGuides.map(({ id }) => id)).size, systemGuides.length);
     for (const [id, question] of cases) {
         const [guide] = selectCoachContext(catalog, question);
         assert.equal(guide?.id, `system-${id}`, question);
@@ -94,6 +93,28 @@ test('finds the dedicated sourced guide for each of the 17 audited gaps', () => 
     assert.equal(selectCoachContext(catalog, 'Tu peux préciser la source 1 ?', history)[0]?.id, 'system-black-orb-resonance');
     assert.equal(selectCoachContext(catalog, 'ORR 750, je garde mes armes M1 pour Nova ou pour les constellations ?')[0]?.id, 'orr');
     assert.deepEqual(selectCoachContext(catalog, 'Un billet de train pour Lisbonne ?'), []);
+});
+
+test('keeps the original guild route and an independent comparison for the same promotion', () => {
+    const mithril = makeGuide('mithril', {
+        title: 'Mithril, repère S2', category: 'Promotions / étapes',
+        promotion: 'Or / Gold', nextPromotion: 'Mithril', recommendedStage: 'Vers 160',
+        advice: 'Vise environ 160.',
+    });
+    const catalog = withSystemGuides([mithril], systemGuides);
+    const question = 'Quelle est ma prochaine promotion ?';
+    const hits = selectCoachContext(catalog, question, [], { promotion: 'Or' });
+    assert.deepEqual(hits.map(({ id }) => id), ['mithril', 'system-mithril-comparison']);
+    const reply = buildGuideReply(question, hits, { promotion: 'Or' });
+    assert.match(reply.answer, /160.*\[1\]/);
+    assert.match(reply.answer, /145.*\[2\]/);
+    for (const [question, id] of [
+        ['Rave stocke combien de secondes ?', 'system-rave-window'],
+        ['Je veux farmer les cubes. Vagues de 4 ou 18 ?', 'system-farm-wave-size'],
+        ['Ma Luna ne rend pas assez de mana, que vérifier ?', 'system-early-mana'],
+    ]) {
+        assert.equal(selectCoachContext(catalog, question)[0]?.id, id, question);
+    }
 });
 
 test('requires a focused source for specialised content and new promotion fights', () => {

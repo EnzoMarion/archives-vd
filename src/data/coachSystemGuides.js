@@ -100,4 +100,48 @@ export const systemGuides = [
             nextPromotion: 'Crimson Knight',
             exceptions: 'L’étape ~1920 dans la note désigne les nouvelles régions. Une étape recommandée, une rotation et un build de victoire comparable restent à confirmer.',
         }),
+    card('mithril-comparison', 'Promotions / étapes', 'Mithril : comparer les repères 145 et 160', 'mithril essai repere simulateur promotion', ['viltho', 'Promotion fights: how the simulator works', '2026-09-14'],
+        'Le simulateur de Viltho utilise l’étape 145, avec une fourchette de 135 à 155 pour estimer le combat. Le tableau S2 conseille plutôt l’étape 160. Si l’épreuve est ouverte, fais une tentative pour mesurer les PV qui restent au boss et regarde si le temps ou la survie te bloque. Les deux valeurs sont des estimations communautaires.', {
+            nextPromotion: 'Mithril', recommendedStage: '145 dans le simulateur',
+            comparisonOnly: true, conflictGroup: 'mithril-stage',
+            corroboration: 'Slayer Legend s2 · reco-promotion · Melkiore · message 1477996045790347325.',
+        }),
+    card('farm-wave-size', 'Progression', 'Farm : choisir des vagues de 4 ou de 18 monstres', 'or xp drop équipement farm mpw cubes pierres équipement en ligne', ['slayer-wiki', 'Stage Rewards & Scaling', '2026-08-28'],
+        'Pour l’or ou l’EXP en ligne, essaie d’abord une étape à petites vagues que tu nettoies vite. Pour les cubes, pierres et équipements, essaie des vagues de 18 si tu les nettoies assez rapidement. L’or et l’EXP sont répartis sur la vague. Le butin d’équipement se joue à chaque monstre.', {
+            conditions: 'Compare le gain par minute à bonus, durée et équipement identiques. Lis la taille de vague dans le jeu. Le numéro de l’étape à lui seul ne suffit pas.',
+            corroboration: 'r/SlayerLegend · Farming help · 05/06/2026, témoignage en ligne. Slayer Legend s2 · help-chat · échanges du 30/11/2026 sur les chronos.',
+        }),
+    card('rave-window', 'Compétences', 'Rave : choisir les dégâts à enregistrer', 'rave rotation colere de dieu wrath of gods burst timing competence', ['viltho', 'Skills: power, Mastery, Refinement and Proficiency', '2026-09-14'],
+        'Rave enregistre les dégâts pendant cinq secondes. Place cette fenêtre sur une phase où le boss peut prendre tes gros dégâts et où tes bonus sont actifs. Déclenche ensuite la libération. Le temps de recharge commence à la libération dans les mesures de Viltho.', {
+            conditions: 'Garde la rotation du guide de ta promotion si le combat impose un bouclier, des vagues ou une transition. Si tu rates la fenêtre, essaie le déclenchement manuel.',
+            corroboration: 'Viltho · Promotion fights: how the simulator works. Les fiches S2 Abysses Bleues et Eisenhardt décrivent des contraintes de combat propres à ces épreuves.',
+        }),
+    card('owned-bonuses', 'Équipement', 'Armes et accessoires : bonus quand tu possèdes la pièce', 'arme accessoire equipement bonus possession cube orr upgrade equipé non équipé', ['viltho', 'Weapons, accessories, relics and spirits', '2026-09-14'],
+        'Dans les données de Viltho, une arme ou un accessoire possédé contribue même s’il reste dans l’inventaire. La pièce portée ajoute son effet d’équipement. Après avoir vérifié ta pièce principale, compare le gain et le coût du prochain niveau de tes pièces en réserve avant d’y mettre des cubes.', {
+            conditions: 'Les armes contribuent à l’attaque. Les accessoires contribuent aux PV et à la récupération dans ce système. Vérifie le résumé des bonus avant de dépenser.',
+        }),
+    card('early-mana', 'Compagnons', 'Début de jeu : vérifier la récupération de mana', 'luna mana mp regal regeneration or mithril sort auto compagnon', ['reddit-slayer', 'Pls help me after Mithril promotion', '2026-11-27'],
+        'Si tes sorts cessent de partir alors qu’ils sont prêts, regarde si tu épuises ton mana. Un joueur recommande de tester la récupération de mana de Luna en début de jeu dans ce cas. Compare un passage avec et sans ce changement sur la même étape avant d’ajouter des points.', {
+            author: 'PneuMotives', conditions: 'Si ton mana reste plein pendant le combat, vérifie plutôt les dégâts et le temps de recharge de tes sorts.',
+            corroboration: 'Viltho · Companions and beasts · Mana Dope, passif de Luna. UI Guide de Slayer Legend Wiki · presets et lancement automatique.',
+        }),
+    card('familiar-altar', 'Compétences', 'Autel de mana : quels familiers comptent ?', 'autel de mana mana altar hi ku na familier etoiles', ['viltho', 'Skills: power, Mastery, Refinement and Proficiency', '2026-09-14'],
+        'Sépare tes trois familiers équipés en combat des six familiers les plus étoilés qui alimentent l’Autel. Si tu veux faire monter l’Autel, regarde quel prochain gain d’étoile fera bouger le total des six. Si tu veux un effet de combat précis, regarde le talent du familier équipé. Les effets spéciaux sont documentés à 11 étoiles.', {
+            conditions: 'Avant d’utiliser un doublon, compare le rang de tes six meilleurs familiers et le prochain palier de l’Autel visible dans le jeu.',
+            corroboration: 'Viltho · Promotion fights: how the simulator works. r/SlayerLegend · Quick question about Familiars & the Mana Altar.',
+        }),
+    card('soul-weapon-choice', 'Âmes', 'Arme d’âme : comparer les couleurs avant de fabriquer', 'arme ame soul weapon hope dream espoir reve vert rouge bleu forge', ['reddit-slayer', 'Soul weapon question', '2026-09-28'],
+        'Pour choisir la prochaine arme d’âme, compare deux candidates avec tes âmes actuelles. Calcule le temps de farm avec tes gains réels et regarde ensuite le gain de dégâts une fois équipée, avec la gravure et le passif de couleur disponibles. Une arme qui prend moins de jours peut être un meilleur prochain achat même si une autre donne plus de dégâts au total.', {
+            conditions: 'Garde ton stock initial dans la comparaison. Un calcul qui part de zéro peut donner un autre choix. Pour te proposer une arme précise, il faut l’arme actuelle, les deux candidates et le stock par couleur.',
+            corroboration: 'r/SlayerLegend · explication de l’auteur du Master Optimiser, 28/09/2026. Viltho · Weapons, accessories, relics and spirits, section Soul weapons, 14/09/2026.',
+        }),
+    card('soul-weapon-completion', 'Âmes', 'Arme d’âme : gravure complétée et passif de couleur', 'gravure ame completion plaque casting miho luna ellie soul engraving', ['viltho', 'Weapons, accessories, relics and spirits', '2026-09-14'],
+        'Une plaque de gravure complétée donne un bonus distinct des effets individuels des gemmes. Vérifie le résumé de l’arme équipée et le bonus de complétion après une amélioration. Viltho associe Ellie au vert, Miho au rouge et Luna au bleu pour ce bonus.', {
+            conditions: 'Compare le résumé de ton personnage avec la même arme d’âme équipée. Le passif de couleur et les dégâts d’attaque de l’arme ne s’affichent pas forcément au même endroit.',
+            corroboration: 'r/SlayerLegend · Weapon Soul Engraving · 29/09/2026, échanges avec captures avant et après.',
+        }),
+    card('memory-tree', 'Progression', 'Arbre de mémoire : débloquer le prochain nœud', 'arbre de memoire memory tree seed noeud breakthrough classe', progression,
+        'L’Arbre de mémoire s’ouvre avec Seed, au douzième éveil de la classe finale selon Viltho. Ouvre d’abord le détail du bonus visé et regarde ce qui te bloque : niveau de l’arbre, nœud principal ou nœud précédent. Pour choisir une dépense, compare le prochain bonus accessible dans le mode que tu joues.', {
+            conditions: 'La Constellation de lumière arrive avec Nova. Si tu cherches une étoile ou un signe après Nova, utilise la fiche Constellation.',
+        }),
 ];

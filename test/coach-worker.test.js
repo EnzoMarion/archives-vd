@@ -13,7 +13,7 @@ test('requires a permitted origin and authentication for coach requests', async 
     const request = (method, from) => new Request(workerUrl, { method, headers: { Origin: from } });
     assert.equal((await handleCoach(request('OPTIONS', 'https://unrelated.example'), env, allowed)).status, 403);
     assert.equal((await handleCoach(request('OPTIONS', origin), env, allowed)).status, 204);
-    assert.deepEqual(await (await handleCoach(request('GET', origin), env, allowed)).json(), { available: true, conversation: 3 });
+    assert.deepEqual(await (await handleCoach(request('GET', origin), env, allowed)).json(), { available: true, conversation: 4 });
     assert.equal((await handleCoach(request('POST', origin), env, allowed)).status, 401);
 });
 
@@ -71,9 +71,11 @@ test('authenticates, scopes the evidence and declines unsupported topics before 
         { question: 'Je suis Nox Sombre, où mettre mes diamants pour Terra ?', answer: 'Commence par vérifier ta classe.', sourceIds: ['diamants'] },
         { question: 'Reformule en une phrase.', answer: 'Débloque Terra si elle te manque.', sourceIds: ['diamants'] },
     ];
-    const reply = await (await post({ question: 'Et si Terra est déjà obtenue ?', history, consent: true, gameName: 'privé' })).json();
+    const reply = await (await post({ question: 'Et si Terra est déjà obtenue ?', history, consent: true, gameName: 'privé',
+        inventory: { diamonds: '2100', equipment: 'Terra et ORR', gameName: 'privé' } })).json();
     assert.deepEqual(prompt.historique, history.map(({ question, answer }) => ({ question, answer })));
     assert.equal(prompt.gameName, undefined);
+    assert.deepEqual(prompt.inventaire, { diamonds: '2100', equipment: 'Terra et ORR' });
     assert.equal(reply.sourceIds[0], 'diamants');
     assert.match(reply.answer, /\[1\]/);
 
@@ -83,4 +85,6 @@ test('authenticates, scopes the evidence and declines unsupported topics before 
     const badCitation = await (await post({ question: 'Comment gérer le chronomètre à Abysses Bleues ?', consent: true })).json();
     assert.equal(badCitation.answer, '');
     assert.equal(badCitation.sourceIds[0], 'abysses');
+    completion = 'Un conseil sourcé [1].\n\nUne autre affirmation sans source.';
+    assert.equal((await (await post({ question: 'Comment gérer le chronomètre à Abysses Bleues ?', consent: true })).json()).answer, '');
 });

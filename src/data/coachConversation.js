@@ -3,6 +3,7 @@ import { compareGuideSources, guideSource, matchesPromotion, normalizeGuideText,
 export const coachHistoryLimit = 4;
 export const coachQuestionLimit = 1000;
 export const coachHistoryAnswerLimit = 1100;
+export const coachInventoryLimits = { diamonds: 24, emeralds: 24, equipment: 540, skills: 540, spirits: 540, souls: 540 };
 
 const currencies = [
     [/\b(?:diamants?|diams?|diamonds?)\b/u, 'Diamants'],
@@ -27,6 +28,9 @@ const specialisedTopics = [
     [/\b(?:astrologi(?:e|que)s?|astrology)\b/u, /\b(?:astrologi(?:e|que)s?|astrology)\b/u],
     [/\b(?:noeuds?|nœuds?|signes?|etoiles?|remplir|completer)\b.*\bconstellations?\b|\bconstellation de lumiere\b/u, /\bconstellations?\b/u],
     [/\b(?:boutique|shop)\b.*\b(?:evenement|event)\b|\b(?:evenement|event)\b.*\b(?:boutique|shop)\b/u, /\b(?:boutique|shop)\b.*\b(?:evenement|event)\b|\b(?:evenement|event)\b.*\b(?:boutique|shop)\b/u],
+    [/\b(?:rave)\b.*\b(?:enregistre|stocke|fonctionne|libere|secondes?)\b|\b(?:enregistre|fonctionne)\b.*\brave\b/u, /\brave\b/u],
+    [/\b(?:mpw|vagues? de (?:4|18)|(?:4|18) monstres? par vague)\b/u, /\b(?:mpw|vagues? de (?:4|18))\b/u],
+    [/\b(?:mana|regeneration|recuperation de mp)\b.*\bluna\b|\bluna\b.*\b(?:mana|regeneration|recuperation de mp)\b/u, /\b(?:mana|regeneration)\b/u],
 ];
 
 const promotionQuestion = /\b(?:repere|tenter|reussir|promotion|comment passer|pour passer)\b/u;
@@ -39,6 +43,13 @@ const isGeneralProgress = (text) => generalProgressQuestion.test(text);
 function sortPromotionGuides(a, b) {
     return Number(Boolean(b.nextPromotion)) - Number(Boolean(a.nextPromotion)) ||
         compareGuideSources(a, b) || (Number(a.priority) || Infinity) - (Number(b.priority) || Infinity);
+}
+
+function comparisonGuides(eligible, primary) {
+    if (!primary || guideSource(primary)?.comparison) return [];
+    return eligible.filter((candidate) => guideSource(candidate)?.comparison &&
+        ((primary.nextPromotion && normalizeGuideText(candidate.nextPromotion ?? '') === normalizeGuideText(primary.nextPromotion)) ||
+         (primary.conflictGroup && primary.conflictGroup === candidate.conflictGroup)));
 }
 
 export function selectCoachContext(guides, question, history = [], profile = {}) {
@@ -73,9 +84,11 @@ export function selectCoachContext(guides, question, history = [], profile = {})
         requiredTopics.some(([, pattern]) => pattern.test(normalizeGuideText([guide.title, guide.tags].join(' '))))) : eligible;
     if (!requiredTopics.length && !categories.length && !promotionTargets.length &&
         (nextPromotionQuestion.test(text) || isGeneralProgress(text))) {
-        return eligible.filter((guide) => matchesPromotion(guide, profile.promotion) &&
+        const progression = eligible.filter((guide) => matchesPromotion(guide, profile.promotion) &&
             (guide.category === 'Promotions / étapes' || (!nextPromotionQuestion.test(text) && guide.category === 'Diamants')))
             .sort(sortPromotionGuides).slice(0, 4);
+        const comparison = comparisonGuides(eligible, progression[0]).find((guide) => !progression.includes(guide));
+        return comparison ? [...progression, comparison] : progression;
     }
     const scope = explicitTopics.length ? topicGuides : categories.length ? topicGuides.filter((guide) => categories.includes(guide.category)) :
         promotionTargets.length ? eligible.filter((guide) => promotionTargets.some((target) =>
@@ -88,7 +101,8 @@ export function selectCoachContext(guides, question, history = [], profile = {})
         ? rankGuides(scope.filter((guide) => guideSource(guide).comparison && guide.category === ranking[0]?.category),
             question, profile, { limit: 1, context })
         : [];
-    return [...new Map([referenced, ...ranking.slice(0, 4), ...sameTopicS1, ...ranking.slice(4, 5)].filter(Boolean)
+    const alternative = comparisonGuides(scope, ranking[0])[0];
+    return [...new Map([referenced, ...ranking.slice(0, 4), alternative, ...sameTopicS1, ...ranking.slice(4, 5)].filter(Boolean)
         .map((guide) => [guide.id, guide])).values()].slice(0, 6);
 }
 
@@ -123,7 +137,9 @@ export function buildGuideReply(question, guides, profile = {}) {
         ? `À l’étape ${stage}, ${target > Number(stage) ? `tu es à ${target - Number(stage)} étapes du repère conseillé pour ${next}` : `tu as atteint le repère conseillé pour ${next}`}. [1]`
         : '';
     const related = isGeneralProgress(text) && guides.find((guide) => guide.category === 'Diamants' && guide.id !== mainGuide.id);
-    const sources = related ? [mainGuide, related] : [mainGuide];
+    const alternate = comparisonGuides(guides, mainGuide).find((guide) => guide.recommendedStage &&
+        guide.recommendedStage !== mainGuide.recommendedStage);
+    const sources = [mainGuide, related, alternate].filter(Boolean);
     return {
         answer: [
             introduction,
@@ -132,6 +148,7 @@ export function buildGuideReply(question, guides, profile = {}) {
             mainGuide.onFailure && `${mainGuide.onFailure} [1]`,
             mainGuide.exceptions && `${mainGuide.exceptions} [1]`,
             related && `${related.advice} [2]`,
+            alternate && `${alternate.advice} [${sources.length}]`,
         ].filter(Boolean).join('\n\n'),
         sources,
     };

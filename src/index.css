@@ -284,6 +284,43 @@
 .lh-coach-board { display: grid; gap: 1rem; align-items: start; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 .lh-coach-panel { padding: clamp(1rem, 2.6vw, 1.5rem); }
 .lh-coach-panel h2 { font-size: 1.25rem; font-weight: 720; color: var(--lh-text); }
+.lh-chat { overflow: clip; }
+.lh-chat-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem;
+    padding: clamp(1rem, 3vw, 1.65rem);
+    background: linear-gradient(120deg, var(--lh-raised), var(--lh-panel) 75%);
+    border-bottom: 1px solid var(--lh-line);
+}
+.lh-chat-mark {
+    display: grid;
+    place-items: center;
+    width: 2.85rem;
+    height: 2.85rem;
+    border-radius: .85rem;
+    background: var(--lh-tint);
+    color: var(--lh-accent-ink);
+    border: 1px solid var(--lh-line);
+}
+.lh-chat-rank {
+    margin-inline-start: auto;
+    padding: .3rem .6rem;
+    border-radius: .6rem;
+    background: var(--lh-inset);
+    color: var(--lh-accent-ink);
+    font-size: .79rem;
+}
+.lh-chat-body { padding: clamp(1rem, 3vw, 1.65rem); }
+.lh-chat-reply {
+    min-width: 0;
+    border: 1px solid var(--lh-line);
+    border-inline-start: 2px solid var(--lh-accent-ink);
+    border-radius: .95rem;
+    background: var(--lh-inset);
+    padding: .75rem 1rem;
+}
 .lh-profile-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
 .lh-profile-stats div { min-width: 0; padding: .6rem .7rem; border-radius: .6rem; background: var(--lh-inset); }
 .lh-profile-stats dt { color: var(--lh-muted); font-size: .75rem; }

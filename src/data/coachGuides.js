@@ -50,10 +50,15 @@ export const GUIDE_PUBLICATIONS = [
     { id: 'gear2', name: 'GEAR2', label: 'Notes officielles de GEAR2', type: 'official' },
     { id: 'viltho', name: 'Viltho', label: 'Données et mesures communautaires', type: 'community' },
     { id: 'gori', name: 'ゴリなっぴ', label: 'Retour de joueur', type: 'opinion' },
+    { id: 'slayer-wiki', name: 'Slayer Legend Wiki', label: 'Données communautaires du jeu', type: 'community' },
+    { id: 'reddit-slayer', name: 'r/SlayerLegend', label: 'Retour d’un joueur sur Reddit', type: 'opinion' },
 ];
 
 export function guideSource(guide) {
-    if (guide.publicationId) return GUIDE_PUBLICATIONS.find(({ id }) => id === guide.publicationId);
+    if (guide.publicationId) {
+        const publication = GUIDE_PUBLICATIONS.find(({ id }) => id === guide.publicationId);
+        return publication && { ...publication, comparison: guide.comparisonOnly === true };
+    }
     return DISCORD_SOURCES.find((source) => guide.serverId ? guide.serverId === source.id : guide.server === source.name);
 }
 

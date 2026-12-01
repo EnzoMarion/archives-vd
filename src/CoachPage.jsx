@@ -8,7 +8,7 @@ import {
 import { BookOpen, Bot, ChevronDown, CircleHelp, ImagePlus, LockKeyhole, Plus, Save, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
 import { compareGuideSources, DISCORD_SOURCES, GUIDE_PUBLICATIONS, guideSource, matchesPromotion, normalizeGuideText, withSystemGuides } from './data/coachGuides.js';
 import { systemGuides } from './data/coachSystemGuides.js';
-import { buildGuideReply, coachHistoryAnswerLimit, coachHistoryLimit, coachQuestionLimit, selectCoachContext } from './data/coachConversation.js';
+import { buildGuideReply, coachHistoryAnswerLimit, coachHistoryLimit, coachInventoryLimits, coachQuestionLimit, selectCoachContext } from './data/coachConversation.js';
 import { coachReportsRef } from './data/coachFeedback.js';
 import { inventoryFields, profileLabels } from './data/profileCapture.js';
 import { playerProgressRef, progressFields, sharedProgressRef, updatePlayerProgress } from './data/progressSharing.js';
@@ -168,6 +168,7 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
     const aiAvailable = aiVersion > 0;
     const [aiConsent, setAiConsent] = useState(false);
     const [aiUseProgress, setAiUseProgress] = useState(false);
+    const [aiUseInventory, setAiUseInventory] = useState(false);
     const [aiBusy, setAiBusy] = useState(false);
     const [aiTurns, setAiTurns] = useState([]);
     const aiRequest = useRef(null);
@@ -216,6 +217,7 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         setAiTurns([]);
         setAiConsent(false);
         setAiUseProgress(false);
+        setAiUseInventory(false);
         setAiBusy(false);
         setQuestion('');
         return () => aiRequest.current?.abort();
@@ -384,7 +386,8 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         });
         const recentTurns = aiTurns.slice(-coachHistoryLimit);
         const history = recentTurns.map(toContext);
-        const sharedHistory = recentTurns.filter((turn) => turn.usedAi && (aiUseProgress || !turn.sharedProgress)).map(toContext);
+        const sharedHistory = recentTurns.filter((turn) => turn.usedAi &&
+            (aiUseProgress || !turn.sharedProgress) && (aiUseInventory || !turn.sharedInventory)).map(toContext);
         const useAi = aiAvailable && aiConsent;
         const hits = selectCoachContext(allGuides, currentQuestion, history, progress);
         const saveReply = (reply) => {
@@ -402,6 +405,11 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         }
 
         const controller = new AbortController();
+        const shareInventory = aiUseInventory && aiVersion >= 4;
+        const inventory = shareInventory ? Object.fromEntries(Object.entries(coachInventoryLimits).flatMap(([field, limit]) => {
+            const value = String(progress[field] ?? '').trim().slice(0, limit);
+            return value ? [[field, value]] : [];
+        })) : undefined;
         aiRequest.current = controller;
         setQuestion(currentQuestion);
         setAiBusy(true);
@@ -416,6 +424,7 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                     question: currentQuestion,
                     ...(aiVersion >= 2 ? { history: sharedHistory } : { previousQuestion: sharedHistory.at(-1)?.question }),
                     ...(aiUseProgress ? { promotion: progress.promotion, stage: String(progress.stage ?? '') } : {}),
+                    ...(shareInventory ? { inventory } : {}),
                 }),
             });
             if (!response.ok) throw new Error('Coach indisponible');
@@ -428,7 +437,7 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                 replyFromGuide();
                 return;
             }
-            saveReply({ answer: result.answer, sources, usedAi: true, sharedProgress: aiUseProgress });
+            saveReply({ answer: result.answer, sources, usedAi: true, sharedProgress: aiUseProgress, sharedInventory: shareInventory });
         } catch {
             if (!controller.signal.aborted) replyFromGuide();
         } finally {
@@ -564,11 +573,17 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
             </div>)}</div> : <p className="rounded-xl border border-slate-800 p-5 text-sm text-fg">Aucun guide ne correspond. Essaie un autre mot ou change de filtre.</p>}
         </div>}
 
-        {section === 'ask' && <div className="mx-auto grid max-w-3xl gap-4">
-            <section className="lh-panel p-5 md:p-7">
-                <h2 className="mb-1 flex items-center gap-2 text-xl font-bold text-fg"><Bot size={21} />Demander au coach</h2>
-                <p className="mb-4 text-sm text-muted">Pose une question sur ton jeu. Tu peux préciser ce que tu as déjà ou ce qui te bloque.</p>
-                {progress.promotion && <p className="mb-4 text-sm text-accent-ink">{progress.promotion}{progress.stage ? ` · Étape ${progress.stage}` : ''}</p>}
+        {section === 'ask' && <div className="mx-auto grid max-w-4xl gap-4">
+            <section className="lh-panel lh-chat">
+                <header className="lh-chat-heading">
+                    <span className="lh-chat-mark"><Bot aria-hidden="true" size={23} /></span>
+                    <div className="min-w-0">
+                        <h2 className="text-xl font-bold text-fg">Demander au coach</h2>
+                        <p className="mt-1 text-sm text-muted">Dis-moi ce que tu as déjà ou ce qui te bloque.</p>
+                    </div>
+                    {progress.promotion && <p className="lh-chat-rank">{progress.promotion}{progress.stage ? ` · Étape ${progress.stage}` : ''}</p>}
+                </header>
+                <div className="lh-chat-body">
                 {aiTurns.length > 0 && <button type="button" className="mb-4 text-sm text-muted underline"
                     onClick={() => { setAiTurns([]); setQuestion(''); setMessage(''); composer.current?.focus(); }}
                     disabled={aiBusy}>Nouvelle discussion</button>}
@@ -577,9 +592,12 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                         onClick={() => void askCoach(example)}>{example}</button>)}
                 </div>}
                 <div role="log" aria-label="Conversation avec le coach" className="mb-4 grid gap-4">
-                    {aiTurns.map(({ question: asked, answer, sources, reportId, reportStatus }, index) => <article key={`${index}-${asked}`} className="grid gap-2 text-sm text-fg">
+                    {aiTurns.map(({ question: asked, answer, sources, reportId, reportStatus, usedAi }, index) => <article key={`${index}-${asked}`} className="grid gap-2 text-sm text-fg">
                         <h3 className="max-w-[90%] justify-self-end whitespace-pre-wrap break-words rounded-2xl bg-accent-wash px-4 py-2 font-semibold text-fg">{asked}</h3>
-                        <div className="min-w-0 rounded-2xl border border-slate-700 px-4 py-3">
+                        <div className="lh-chat-reply">
+                        <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-accent-ink"><Bot size={14} aria-hidden="true" />
+                            {usedAi ? 'Coach IA' : sources.length ? 'Conseil des guides' : 'Coach'}
+                        </p>
                         <p className="whitespace-pre-wrap break-words leading-6">{answer.split(/(\[\d+\])/g).map((part, partIndex) => {
                             const citation = /^\[(\d+)\]$/.exec(part);
                             if (!citation || !sources[Number(citation[1]) - 1]) return part;
@@ -629,12 +647,17 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                             <input type="checkbox" className="mt-1" checked={aiUseProgress} onChange={(event) => setAiUseProgress(event.target.checked)} disabled={aiBusy} />
                             <span>Partager aussi ma promotion et mon étape avec l’IA</span>
                         </label>}
+                        {aiConsent && aiVersion >= 4 && <label className="flex items-start gap-2">
+                            <input type="checkbox" className="mt-1" checked={aiUseInventory} onChange={(event) => setAiUseInventory(event.target.checked)} disabled={aiBusy} />
+                            <span>Partager aussi mes ressources et mon équipement enregistrés</span>
+                        </label>}
                         <details className="text-xs text-muted">
                             <summary className="min-h-8 cursor-pointer py-1 text-fg">Que reçoit l’IA ?</summary>
-                            <p>Cloudflare reçoit ta question{aiVersion >= 2 ? ' et jusqu’à quatre échanges précédents avec l’IA' : ' et, s’il y en a une, ta question précédente envoyée à l’IA'}. Tes captures restent sur ton appareil. Garde tes informations personnelles hors du chat. La discussion s’efface quand tu quittes cette page ou commences une nouvelle discussion.</p>
+                            <p>Cloudflare reçoit ta question{aiVersion >= 2 ? ' et jusqu’à quatre échanges précédents avec l’IA' : ' et, s’il y en a une, ta question précédente envoyée à l’IA'}. L’option équipement ajoute tes ressources, tes compétences, tes esprits et tes âmes enregistrés. Tes images restent sur ton appareil. La discussion s’efface quand tu quittes le coach ou commences une nouvelle discussion.</p>
                         </details>
                     </div>}
                 </form>
+                </div>
             </section>
             {loadedProfile === uid && <details ref={coachCaptureDetails} className="lh-panel p-4">
                 <summary className="flex min-h-10 cursor-pointer items-center gap-2 font-semibold text-fg"><ImagePlus size={18} />Ajouter une capture du jeu</summary>
