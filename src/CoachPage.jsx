@@ -42,8 +42,8 @@ const starterQuestions = ['Quelle est ma prochaine promotion ?', 'Quoi améliore
 function SourceBadge({ type, publication }) {
     const labels = { official: 'Officiel du jeu', community: 'Guide communautaire', opinion: 'Avis individuel' };
     const styles = {
-        official: 'border-violet-400/30 bg-violet-400/10 text-accent-ink',
-        community: 'border-violet-400/30 bg-violet-400/10 text-accent-ink',
+        official: 'border-accent-ink/30 bg-accent-wash text-accent-ink',
+        community: 'border-accent-ink/30 bg-accent-wash text-accent-ink',
         opinion: 'border-amber-400/30 bg-amber-400/10 text-warn-ink',
     };
     const label = publication && type === 'official' ? 'Source officielle' : labels[type] || labels.opinion;
@@ -127,7 +127,7 @@ function KnowledgeEditor({ guide, reportQuestion, onSave, onCancel }) {
             setSaving(false);
         }
     };
-    return <form onSubmit={submit} className="grid gap-4 rounded-2xl border border-violet-400/20 bg-slate-900/80 p-5">
+    return <form onSubmit={submit} className="grid gap-4 rounded-2xl border border-accent-ink/20 bg-slate-900/80 p-5">
         <div className="flex items-center justify-between"><h3 className="font-bold text-fg">{guide ? 'Modifier la fiche' : 'Nouvelle fiche'}</h3><button type="button" aria-label="Fermer" onClick={onCancel} className="rounded-lg p-2 text-muted hover:bg-slate-800"><X size={16} /></button></div>
         {reportQuestion && <aside className="rounded-xl border border-slate-700 p-3 text-sm text-muted">
             <p className="font-semibold text-fg">Question signalée</p>
@@ -457,7 +457,7 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         ['progress', 'Ma progression', UserRound], ['next', 'Prochaine promotion', ShieldCheck], ['resources', 'Ressources & guides', BookOpen], ['ask', 'Demander au coach', Bot],
     ];
 
-    if (!user) return <div className="mx-auto max-w-xl px-4 py-16 text-center"><div className="rounded-3xl border border-violet-400/20 bg-slate-900/70 p-8"><LockKeyhole className="mx-auto mb-4 text-accent-ink" size={30} /><h1 className="text-2xl font-black text-fg">Coach réservé aux membres LogHorizon</h1><p className="my-3 text-sm leading-6 text-muted">Discord vérifie ton rôle « Membre » dans LogHorizon. Seuls ton identifiant, ton pseudo et ton avatar Discord sont utilisés ; aucun message ni adresse e-mail Discord n’est demandé.</p><div className="grid gap-3"><button onClick={loginDiscord} disabled={!import.meta.env.VITE_DISCORD_AUTH_URL} className="rounded-xl bg-accent-fill px-5 py-3 text-sm font-black text-on-accent disabled:opacity-40">Continuer avec Discord</button><button onClick={login} className="rounded-xl border border-slate-700 px-5 py-3 text-sm font-bold text-fg">Google · administration seulement</button></div>{!import.meta.env.VITE_DISCORD_AUTH_URL && <p className="mt-3 text-xs text-warn-ink">La connexion Discord est indisponible pour le moment.</p>}{discordAuthError && <p role="alert" className="mt-3 text-sm text-rose-ink">{discordAuthError}</p>}{message && <p role="alert" className="mt-3 text-sm text-rose-ink">{message}</p>}<p className="mt-5 text-xs text-muted">La session de membre expire après 7 jours. Tu peux supprimer ton profil depuis le coach.</p></div></div>;
+    if (!user) return <div className="mx-auto max-w-xl px-4 py-16 text-center"><div className="rounded-3xl border border-accent-ink/20 bg-slate-900/70 p-8"><LockKeyhole className="mx-auto mb-4 text-accent-ink" size={30} /><h1 className="text-2xl font-black text-fg">Coach réservé aux membres LogHorizon</h1><p className="my-3 text-sm leading-6 text-muted">Discord vérifie ton rôle « Membre » dans LogHorizon. Seuls ton identifiant, ton pseudo et ton avatar Discord sont utilisés ; aucun message ni adresse e-mail Discord n’est demandé.</p><div className="grid gap-3"><button onClick={loginDiscord} disabled={!import.meta.env.VITE_DISCORD_AUTH_URL} className="rounded-xl bg-accent-fill px-5 py-3 text-sm font-black text-on-accent disabled:opacity-40">Continuer avec Discord</button><button onClick={login} className="rounded-xl border border-slate-700 px-5 py-3 text-sm font-bold text-fg">Google · administration seulement</button></div>{!import.meta.env.VITE_DISCORD_AUTH_URL && <p className="mt-3 text-xs text-warn-ink">La connexion Discord est indisponible pour le moment.</p>}{discordAuthError && <p role="alert" className="mt-3 text-sm text-rose-ink">{discordAuthError}</p>}{message && <p role="alert" className="mt-3 text-sm text-rose-ink">{message}</p>}<p className="mt-5 text-xs text-muted">La session de membre expire après 7 jours. Tu peux supprimer ton profil depuis le coach.</p></div></div>;
 
     if (!isVerifiedMember) return <div className="mx-auto max-w-xl px-4 py-16 text-center"><div className="rounded-3xl border border-amber-400/20 bg-slate-900/70 p-8"><LockKeyhole className="mx-auto mb-4 text-warn-ink" size={30} /><h1 className="text-2xl font-black text-fg">Vérification Discord requise</h1><p className="my-3 text-sm leading-6 text-muted">Le rôle « Membre » doit être vérifié sur LogHorizon. La vérification expire après 7 jours.</p><button onClick={loginDiscord} className="rounded-xl bg-accent-fill px-4 py-2 text-sm font-bold text-on-accent">Vérifier avec Discord</button><button onClick={() => signOut(auth)} className="ml-3 text-xs text-muted">Déconnexion</button>{sharingEnabled && <button type="button" disabled={busy} onClick={stopSharing} className="lh-filter mt-4">Arrêter le partage</button>}{message && <p role="status" className="mt-3 text-sm text-fg">{message}</p>}<button type="button" onClick={deleteAccount} className="mt-4 block w-full text-xs text-rose-ink">Supprimer mon compte et ma progression</button></div></div>;
 
@@ -467,7 +467,7 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
             <div className="flex items-center gap-2">{discordClaims?.discordAvatar && <img src={discordClaims.discordAvatar} alt="Avatar Discord" className="h-9 w-9 rounded-full" />}<span className="max-w-44 truncate text-xs text-muted">{isAdmin ? user.email : discordClaims?.discordName}</span><button onClick={() => signOut(auth)} className="rounded-xl border border-slate-700 px-3 py-2 text-xs text-fg">Déconnexion</button></div>
         </header>
         <nav aria-label="Sections du coach" className="lh-subnav mb-6">{tabs.map(([id, label, Icon]) => <button key={id} aria-current={section === id ? 'page' : undefined} onClick={() => { setSection(id); setMessage(''); }}>{createElement(Icon, { size: 17, 'aria-hidden': true })}{label}</button>)}</nav>
-        {message && <div role="status" className="mb-5 whitespace-pre-line rounded-xl border border-violet-400/20 bg-violet-400/5 p-4 text-sm text-accent-ink">{message}</div>}
+        {message && <div role="status" className="mb-5 whitespace-pre-line rounded-xl border border-accent-ink/20 bg-accent-wash p-4 text-sm text-accent-ink">{message}</div>}
 
         {(section === 'progress' || section === 'next') && <div className={section === 'progress' ? 'lh-coach-board' : 'mx-auto max-w-3xl'}>
             {section === 'progress' && <section key={uid} className="lh-panel lh-coach-panel grid gap-4">

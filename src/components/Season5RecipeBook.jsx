@@ -13,8 +13,8 @@ const RARITIES = ['Toutes', 'Common', 'Great', 'Rare', 'Epic', 'Legendary', 'Myt
 const RARITY_STYLES = {
     Common: 'border-slate-700 bg-slate-800/70 text-fg',
     Great: 'border-emerald-500/30 bg-emerald-500/10 text-success-ink',
-    Rare: 'border-violet-500/30 bg-violet-500/10 text-accent-ink',
-    Epic: 'border-violet-500/30 bg-violet-500/10 text-accent-ink',
+    Rare: 'border-accent-ink/30 bg-accent-wash text-accent-ink',
+    Epic: 'border-accent-ink/30 bg-accent-wash text-accent-ink',
     Legendary: 'border-amber-500/30 bg-amber-500/10 text-warn-ink',
     Mythic: 'border-rose-500/30 bg-rose-500/10 text-rose-ink',
     Immortal: 'border-red-300/40 bg-red-300/10 text-danger-ink',

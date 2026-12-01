@@ -22,20 +22,20 @@
 
 :root {
     color-scheme: dark;
-    --lh-canvas: #151218;
-    --lh-panel: #201b25;
-    --lh-raised: #282031;
-    --lh-inset: #1a151e;
-    --lh-text: #f0ebf3;
-    --lh-muted: #c1b6c8;
-    --lh-line: #45394f;
-    --lh-control: #8d799d;
-    --lh-tint: #352940;
-    --lh-accent: #d3bde5;
-    --lh-accent-hover: #e2d0ee;
-    --lh-on-accent: #25172f;
-    --lh-accent-ink: #dcc8ee;
-    --lh-focus: #dfc5f5;
+    --lh-canvas: #020203;
+    --lh-panel: #111116;
+    --lh-raised: #17171e;
+    --lh-inset: #0c0c10;
+    --lh-text: #e2e8f0;
+    --lh-muted: #a9aeb9;
+    --lh-line: #2e303c;
+    --lh-control: #737988;
+    --lh-tint: #10272d;
+    --lh-accent: #22d3ee;
+    --lh-accent-hover: #67e8f9;
+    --lh-on-accent: #031518;
+    --lh-accent-ink: #7ce7f3;
+    --lh-focus: #67e8f9;
     --lh-rose-ink: #edbdd1;
     --lh-danger-ink: #f5b5bc;
     --lh-warn-ink: #eac994;
@@ -43,7 +43,9 @@
     --lh-season-three: #e9c58f;
     --lh-season-four: #a7dce5;
     --lh-season-five: #f1b3c5;
-    --lh-shadow: #0c08121a;
+    --lh-shadow: #00000052;
+    --lh-orbit-core: #7a20dc35;
+    --lh-orbit-haze: #78269f20;
 }
 
 :root[data-theme="light"] {
@@ -56,12 +58,12 @@
     --lh-muted: #574752;
     --lh-line: #cebec7;
     --lh-control: #866b7c;
-    --lh-tint: #ddccd8;
-    --lh-accent: #694b73;
-    --lh-accent-hover: #583a63;
-    --lh-on-accent: #f7eef5;
-    --lh-accent-ink: #633b5d;
-    --lh-focus: #75436c;
+    --lh-tint: #e4d1db;
+    --lh-accent: #783d55;
+    --lh-accent-hover: #673247;
+    --lh-on-accent: #fff3f6;
+    --lh-accent-ink: #733b53;
+    --lh-focus: #8a4663;
     --lh-rose-ink: #8a365a;
     --lh-danger-ink: #9c3047;
     --lh-warn-ink: #784b14;
@@ -70,6 +72,8 @@
     --lh-season-four: #135c6c;
     --lh-season-five: #8e3b57;
     --lh-shadow: #572c4710;
+    --lh-orbit-core: #ae7add4a;
+    --lh-orbit-haze: #ac57b223;
 }
 
 @layer base {
@@ -117,16 +121,31 @@
 }
 
 .lh-shell {
+    isolation: isolate;
     min-height: 100vh;
     padding-bottom: 3rem;
 }
+
+.lh-orbit {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    overflow: hidden;
+    background:
+        radial-gradient(ellipse at 74% 26%, var(--lh-orbit-core), transparent 49%),
+        radial-gradient(ellipse at 97% 60%, var(--lh-orbit-haze), transparent 48%);
+}
+
+.lh-orbit canvas { display: block; width: 100%; height: 100%; }
+.lh-shell:not([data-view="home"]) .lh-orbit { opacity: .46; }
 
 .lh-top {
     position: sticky;
     top: 0;
     z-index: 50;
     border-bottom: 1px solid var(--lh-line);
-    background: var(--lh-canvas);
+    background: color-mix(in srgb, var(--lh-canvas) 91%, transparent);
     backdrop-filter: blur(16px);
 }
 
@@ -196,6 +215,15 @@
 .lh-page { padding: clamp(1rem, 3.5vw, 2.75rem); }
 .lh-page-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: .8rem 1.5rem; }
 .lh-page-heading h1 { color: var(--lh-text); font-size: clamp(2rem, 4.6vw, 3.5rem); font-weight: 760; letter-spacing: -.055em; line-height: 1.06; }
+.lh-archive-heading {
+    min-height: clamp(12rem, 26vw, 19rem);
+    align-content: end;
+    padding-block: 1rem 1.45rem;
+    border-bottom: 1px solid var(--lh-line);
+    background: linear-gradient(90deg, var(--lh-canvas) 5%, color-mix(in srgb, var(--lh-canvas) 85%, transparent) 28%, transparent 64%);
+}
+.lh-archive-heading h1 { font-size: clamp(3rem, 8vw, 7rem); line-height: .96; }
+.lh-archive-heading h1 span { color: var(--lh-accent-ink); }
 .lh-eyebrow { margin-bottom: .45rem; color: var(--lh-accent-ink); font-size: .75rem; font-weight: 680; letter-spacing: .085em; text-transform: uppercase; }
 .lh-upcoming {
     display: flex; align-items: center; gap: .55rem; width: fit-content; padding: .45rem .8rem;
@@ -352,6 +380,7 @@
     .lh-brand strong { font-size: .88rem; }
     .lh-brand { gap: .4rem; }
     .lh-top-tools { gap: .3rem; }
+    .lh-motion-toggle { width: 2rem; }
     .lh-top-tools form input { padding-inline: .4rem; font-size: .75rem; }
     .lh-subnav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .lh-subnav button { justify-content: start; padding-inline: .45rem; font-size: .8rem; text-align: left; }
@@ -364,9 +393,11 @@
 
 @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
+    .lh-motion-toggle { display: none; }
 }
 
 @media (forced-colors: active) {
+    .lh-orbit, .lh-motion-toggle { display: none; }
     .lh-nav [aria-current], .lh-subnav [aria-current], .lh-icon-button[aria-current], .lh-filter[aria-pressed="true"] {
         border-color: Highlight;
     }

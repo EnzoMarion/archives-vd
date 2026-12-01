@@ -15,12 +15,13 @@ import {
 } from 'recharts';
 import {
     Trophy, ChevronLeft, Sword, Zap, Crown, BarChart3, Shield, ChevronRight,
-    Plus, Trash2, Lock, LogOut, Bot, Pickaxe, Layers3, CookingPot, Sun, Moon
+    Plus, Trash2, Lock, LogOut, Bot, Pickaxe, Layers3, CookingPot, Sun, Moon, Pause, Play
 } from 'lucide-react';
 import Season5RecipeBook from './components/Season5RecipeBook.jsx';
 import CoachPage from './CoachPage.jsx';
 import AdminPlayerProgress from './components/AdminPlayerProgress.jsx';
 import AdminCoachFeedback from './components/AdminCoachFeedback.jsx';
+import OrbitBackdrop from './components/OrbitBackdrop.jsx';
 
 // --- CONFIG FIREBASE ---
 const firebaseConfig = {
@@ -459,7 +460,7 @@ const CustomTooltip = ({ active, payload }) => {
     if (active && payload && payload.length) {
         const data = payload[0].payload;
         return (
-            <div className="bg-slate-950/95 border-2 border-violet-500/40 p-3 rounded-xl shadow-2xl backdrop-blur-md z-50">
+            <div className="bg-slate-950/95 border-2 border-accent-ink/40 p-3 rounded-xl shadow-2xl backdrop-blur-md z-50">
                 <p className="text-fg font-black uppercase italic tracking-wider text-xs mb-1 flex items-center gap-2">
                     <Zap className="w-3 h-3 text-accent-ink" />
                     {data.name || payload[0].name}
@@ -511,7 +512,7 @@ const PlayerSearch = ({ allMembers, onSelectPlayer, hasStats }) => {
                 placeholder={hasStats ? "Rechercher un membre..." : "Chargement..."}
                 value={input}
                 onChange={(e) => handleChange(e.target.value)}
-                className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-[11px] text-fg outline-none focus:border-violet-500 min-w-[200px]"
+                className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 text-[11px] text-fg outline-none focus:border-accent-ink min-w-[200px]"
                 disabled={!hasStats}
             />
             {suggestions.length > 0 && (
@@ -564,8 +565,8 @@ const HomePage = ({ sessions, selectedSeason, onSeasonChange, sort, onSortChange
     };
 
     return <div className="lh-archives lh-page">
-        <header className="lh-page-heading">
-            <div><p className="lh-eyebrow">Journal de guilde</p><h1>Archives VD</h1></div>
+        <header className="lh-page-heading lh-archive-heading">
+            <div><p className="lh-eyebrow">Journal de guilde</p><h1>Archives <span>VD</span></h1></div>
             <p className="lh-upcoming"><span aria-hidden="true" />Saison 6 à venir</p>
         </header>
         <div className="lh-overview">
@@ -781,7 +782,7 @@ const AdminPage = ({
                             max={20}
                             value={vdCountForAnalysis}
                             onChange={(e) => setVdCountForAnalysis(Number(e.target.value) || 1)}
-                            className="w-16 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-fg outline-none focus:border-violet-500 text-right"
+                            className="w-16 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px] text-fg outline-none focus:border-accent-ink text-right"
                         />
                     </div>
                 </div>
@@ -792,7 +793,7 @@ const AdminPage = ({
                         <select
                             value={seasonId}
                             onChange={(e) => setSeasonId(e.target.value)}
-                            className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-fg outline-none text-sm focus:border-violet-500"
+                            className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-fg outline-none text-sm focus:border-accent-ink"
                         >
                             {[...SEASON_IDS].reverse().map((id) => (
                                 <option key={id} value={id}>{SEASON_THEMES[id].fullName} — {SEASON_THEMES[id].themeLabel}</option>
@@ -806,7 +807,7 @@ const AdminPage = ({
                             type="date"
                             value={startDate}
                             onChange={e => setStartDate(e.target.value)}
-                            className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-fg outline-none text-sm focus:border-violet-500"
+                            className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-fg outline-none text-sm focus:border-accent-ink"
                         />
                     </div>
 
@@ -816,7 +817,7 @@ const AdminPage = ({
                             type="date"
                             value={endDate}
                             onChange={e => setEndDate(e.target.value)}
-                            className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-fg outline-none text-sm focus:border-violet-500"
+                            className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-fg outline-none text-sm focus:border-accent-ink"
                         />
                     </div>
 
@@ -837,7 +838,7 @@ const AdminPage = ({
                     value={csvData}
                     onChange={e => setCsvData(e.target.value)}
                     placeholder={"guild,LogHorizon,1822608\nmember,Buer,150432"}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-fg font-mono text-xs outline-none focus:border-violet-500"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-fg font-mono text-xs outline-none focus:border-accent-ink"
                 ></textarea>
 
                 {error && (
@@ -1214,11 +1215,11 @@ const HallOfFamePage = ({ hallData, onBack, onSelectPlayer, hofFilter, setHofFil
                         </thead>
                         <tbody className="divide-y divide-slate-800/50 text-sm">
                         {top10.map((m, i) => (
-                            <tr key={m.key} className="hover:bg-violet-600/5 transition-colors group">
+                            <tr key={m.key} className="hover:bg-accent-wash transition-colors group">
                                 <td className="px-6 py-4">
                                     <span
                                         className={`w-7 h-7 rounded flex items-center justify-center font-bold ${
-                                            i < 3 ? 'bg-violet-400/20 text-accent-ink' : 'bg-slate-800 text-muted'
+                                            i < 3 ? 'bg-accent-wash text-accent-ink' : 'bg-slate-800 text-muted'
                                         }`}
                                     >
                                         {i + 1}
@@ -1304,7 +1305,7 @@ const PlayerProfilePage = ({ playerName, hallData, onBack }) => {
             </button>
 
             <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-                <div className="border-l-4 border-violet-500 pl-4 space-y-3">
+                <div className="border-l-4 border-accent-ink pl-4 space-y-3">
                     <div className="flex flex-wrap items-center gap-2">
                         {seasonsPlayed.map((season) => (
                             <SeasonBadge key={season} seasonId={season} />
@@ -1394,7 +1395,7 @@ const PlayerProfilePage = ({ playerName, hallData, onBack }) => {
                                 content={({ active, payload, label }) => {
                                     if (!active || !payload || !payload.length) return null;
                                     return (
-                                        <div className="bg-slate-950/95 border-2 border-violet-500/50 p-3 rounded-xl shadow-2xl backdrop-blur-md z-50">
+                                        <div className="bg-slate-950/95 border-2 border-accent-ink/50 p-3 rounded-xl shadow-2xl backdrop-blur-md z-50">
                                             <p className="text-fg font-black uppercase italic tracking-wider text-xs mb-1">
                                                 {label}
                                             </p>
@@ -1465,7 +1466,7 @@ const PlayerProfilePage = ({ playerName, hallData, onBack }) => {
                         <tbody className="divide-y divide-slate-800/50 text-xs">
                         {isCompare ? (
                             seasonComparisons.map((season) => (
-                                <tr key={season.season} className="hover:bg-violet-600/5">
+                                <tr key={season.season} className="hover:bg-accent-wash">
                                     <td className="px-6 py-3"><SeasonBadge seasonId={season.season} /></td>
                                     <td className="px-6 py-3 text-right text-fg font-mono">{season.sessionCount}</td>
                                     <td className="px-6 py-3 text-right text-accent-ink font-mono">{season.averagePct.toFixed(1)}%</td>
@@ -1480,7 +1481,7 @@ const PlayerProfilePage = ({ playerName, hallData, onBack }) => {
                             ))
                         ) : (
                             filteredHistory.map((h) => (
-                                <tr key={h.sessionId} className="hover:bg-violet-600/5">
+                                <tr key={h.sessionId} className="hover:bg-accent-wash">
                                     <td className="px-6 py-3 text-fg">{h.label}</td>
                                     <td className="px-6 py-3"><SeasonBadge seasonId={h.season} /></td>
                                     <td className="px-6 py-3 text-right text-accent-ink font-mono">{h.value}%</td>
@@ -1501,6 +1502,21 @@ const PlayerProfilePage = ({ playerName, hallData, onBack }) => {
 // --- APP ---
 export default function App() {
     const [lightTheme, setLightTheme] = useState(() => document.documentElement.dataset.theme === 'light');
+    const [orbitPaused, setOrbitPaused] = useState(() => {
+        try {
+            return localStorage.getItem('archives-vd-motion') === 'paused';
+        } catch {
+            return false;
+        }
+    });
+
+    useEffect(() => {
+        try {
+            localStorage.setItem('archives-vd-motion', orbitPaused ? 'paused' : 'playing');
+        } catch {
+            // The setting can still be changed for the current page.
+        }
+    }, [orbitPaused]);
 
     useEffect(() => {
         const root = document.documentElement;
@@ -1652,7 +1668,8 @@ export default function App() {
     };
 
     return (
-        <div className="lh-shell">
+        <div className="lh-shell" data-view={view}>
+            <OrbitBackdrop light={lightTheme} paused={orbitPaused} />
             <header className="lh-top">
                 <div className="lh-top-inner">
                     <button type="button" className="lh-brand" onClick={() => setView('home')} aria-label="LogHorizon, accueil des archives">
@@ -1672,6 +1689,12 @@ export default function App() {
                     </nav>
                     <div className="lh-top-tools">
                         <PlayerSearch allMembers={allMembersList} hasStats={!!allHallData?.all} onSelectPlayer={openPlayer} />
+                        <button type="button" className="lh-icon-button lh-motion-toggle"
+                            aria-label="Mettre l’animation du fond en pause" aria-pressed={orbitPaused}
+                            title={orbitPaused ? 'Relancer l’animation du fond' : 'Mettre l’animation du fond en pause'}
+                            onClick={() => setOrbitPaused((current) => !current)}>
+                            {orbitPaused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
+                        </button>
                         <button type="button" className="lh-icon-button" aria-label="Thème clair" aria-pressed={lightTheme}
                             title={lightTheme ? 'Passer au thème sombre' : 'Passer au thème clair'} onClick={() => setLightTheme((current) => !current)}>
                             {lightTheme ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
