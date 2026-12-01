@@ -27,6 +27,9 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const appId = 'archives-vd-loghorizon';
 const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || '').trim().toLowerCase();
+const coachEndpoint = import.meta.env.VITE_DISCORD_AUTH_URL
+    ? `${import.meta.env.VITE_DISCORD_AUTH_URL.replace(/\/+$/, '')}/coach`
+    : '';
 const categories = ['Promotions / étapes', 'Diamants', 'Émeraudes', 'Équipement', 'Compétences', 'Esprits', 'Âmes', 'Armes', 'Événements'];
 const serverOptions = DISCORD_SOURCES.map(({ name }) => name);
 
@@ -114,6 +117,12 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
     const [editing, setEditing] = useState(false);
     const [message, setMessage] = useState('');
     const [question, setQuestion] = useState('');
+    const [aiAvailable, setAiAvailable] = useState(false);
+    const [aiConsent, setAiConsent] = useState(false);
+    const [aiUseProgress, setAiUseProgress] = useState(false);
+    const [aiBusy, setAiBusy] = useState(false);
+    const [aiTurns, setAiTurns] = useState([]);
+    const aiRequest = useRef(null);
     const [draft, setDraft] = useState({});
     const [loadedProfile, setLoadedProfile] = useState(null);
     const [sharing, setSharing] = useState(null);
@@ -149,6 +158,24 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         getIdTokenResult(user).then((result) => { if (active) setDiscordClaims(result.claims); }).catch(() => { if (active) setDiscordClaims(null); });
         return () => { active = false; };
     }, [user]);
+
+    useEffect(() => {
+        setAiTurns([]);
+        setAiConsent(false);
+        setAiUseProgress(false);
+        setAiBusy(false);
+        return () => aiRequest.current?.abort();
+    }, [uid]);
+
+    useEffect(() => {
+        if (section !== 'ask' || !coachEndpoint) return undefined;
+        const controller = new AbortController();
+        fetch(coachEndpoint, { signal: controller.signal })
+            .then((response) => response.ok ? response.json() : null)
+            .then((config) => setAiAvailable(config?.available === true))
+            .catch(() => { if (!controller.signal.aborted) setAiAvailable(false); });
+        return () => controller.abort();
+    }, [section]);
 
     useEffect(() => {
         if (!isAdmin && !(discordClaims?.discordMember && Date.now() < discordClaims.discordVerifiedUntil)) { setKnowledge([]); return undefined; }
@@ -277,11 +304,52 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         }
     };
 
-    const askLocalCoach = (event) => {
+    const askCoach = async (event) => {
         event.preventDefault();
-        const hits = rankGuides(allGuides, question, progress);
+        const currentQuestion = question.trim();
+        if (!currentQuestion || aiBusy) return;
+        const hits = rankGuides(allGuides, currentQuestion, progress);
         setAnswerGuides(hits);
-        setMessage(hits.length ? 'Fiches pertinentes pour ta question' : 'Aucune fiche sourcée trouvée pour cette question.');
+        const localStatus = hits.length ? 'Fiches pertinentes pour ta question' : 'Aucune fiche sourcée trouvée pour cette question.';
+        setMessage(localStatus);
+        if (!aiAvailable || !aiConsent) return;
+
+        const controller = new AbortController();
+        aiRequest.current = controller;
+        setAiBusy(true);
+        setMessage('');
+        try {
+            const token = await user.getIdToken();
+            const response = await fetch(coachEndpoint, {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+                signal: controller.signal,
+                body: JSON.stringify({
+                    consent: true,
+                    question: currentQuestion,
+                    previousQuestion: aiTurns.at(-1)?.question,
+                    ...(aiUseProgress ? { promotion: progress.promotion, stage: String(progress.stage ?? '') } : {}),
+                }),
+            });
+            if (response.status === 429) {
+                setMessage('Limite d’utilisation de l’IA atteinte. Les fiches restent accessibles ci-dessous.');
+                return;
+            }
+            if (!response.ok) throw new Error('Coach indisponible');
+            const result = await response.json();
+            if (controller.signal.aborted) return;
+            if (!result.answer) {
+                setMessage(hits.length ? 'Le coach n’a pas formulé de réponse sourcée. Voici les fiches trouvées.' : localStatus);
+                return;
+            }
+            const sources = result.sourceIds.map((id) => allGuides.find((guide) => guide.status === 'published' && guide.id === id));
+            setAiTurns((turns) => [...turns.slice(-5), { question: currentQuestion, answer: result.answer, sources }]);
+            setQuestion('');
+        } catch {
+            if (!controller.signal.aborted) setMessage('L’IA est momentanément indisponible. ' + localStatus);
+        } finally {
+            if (!controller.signal.aborted) setAiBusy(false);
+        }
     };
 
     const tabs = [
@@ -385,15 +453,37 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         {section === 'ask' && <div className="mx-auto grid max-w-3xl gap-4">
             <section className="lh-panel p-5 md:p-7">
                 <h2 className="mb-1 flex items-center gap-2 text-xl font-bold text-fg"><Bot size={21} />Demander au coach</h2>
-                <p className="mb-4 text-sm text-fg">Le coach cherche dans les fiches du site en tenant compte de ton profil. Tes questions restent sur cet appareil.</p>
+                <p className="mb-4 text-sm text-fg">{aiAvailable ? 'Pose une question sur ta progression et retrouve les fiches citées dans la réponse.' : 'La recherche dans les fiches tient compte de ton profil. Tes questions restent sur cet appareil.'}</p>
                 {progress.promotion && <p className="mb-4 text-sm text-accent-ink">{progress.promotion}{progress.stage ? ` · Étape ${progress.stage}` : ''}</p>}
-                <form onSubmit={askLocalCoach} className="grid gap-3">
+                {aiTurns.length > 0 && <div className="mb-4 grid gap-3" aria-live="polite">
+                    {aiTurns.map(({ question: asked, answer, sources }, index) => <article key={`${index}-${asked}`} className="rounded-xl border border-slate-700 p-3 text-sm text-fg">
+                        <h3 className="mb-2 font-semibold">{asked}</h3>
+                        <p className="whitespace-pre-wrap">{answer}</p>
+                        {sources.map((guide, number) => guide && <details key={guide.id} className="mt-2">
+                            <summary className="cursor-pointer text-accent-ink">[{number + 1}] {guide.title}</summary>
+                            <AdviceCard guide={guide} conflicts={conflicts} stage={progress.stage} />
+                        </details>)}
+                    </article>)}
+                    <button type="button" className="justify-self-start text-sm text-muted underline" onClick={() => setAiTurns([])} disabled={aiBusy}>Effacer la conversation de cet écran</button>
+                </div>}
+                <form onSubmit={askCoach} className="grid gap-3">
                     <label className="grid gap-1.5 text-sm font-semibold text-fg">Ta question
-                        <textarea required rows={3} value={question} onChange={(event) => setQuestion(event.target.value)}
+                        <textarea required rows={3} maxLength={600} value={question} onChange={(event) => setQuestion(event.target.value)}
                             onPaste={(event) => { if (coachCapture.current?.paste(event)) coachCaptureDetails.current.open = true; }}
                             placeholder="Quels esprits améliorer en priorité ?" className="lh-input" />
                     </label>
-                    <button disabled={!question.trim()} className="lh-primary justify-self-start">Chercher dans les fiches</button>
+                    {aiAvailable && <fieldset className="grid gap-2 text-sm text-fg">
+                        <legend className="sr-only">Données envoyées à l’IA</legend>
+                        <label className="flex items-start gap-2">
+                            <input type="checkbox" className="mt-1" checked={aiConsent} onChange={(event) => setAiConsent(event.target.checked)} disabled={aiBusy} />
+                            <span>J’autorise l’envoi de ma question et de la question précédente à Cloudflare Workers AI. Évite les informations personnelles.</span>
+                        </label>
+                        {aiConsent && <label className="flex items-start gap-2">
+                            <input type="checkbox" className="mt-1" checked={aiUseProgress} onChange={(event) => setAiUseProgress(event.target.checked)} disabled={aiBusy} />
+                            <span>Inclure ma promotion et mon étape.</span>
+                        </label>}
+                    </fieldset>}
+                    <button disabled={!question.trim() || aiBusy} className="lh-primary justify-self-start">{aiBusy ? 'Le coach consulte les fiches…' : aiAvailable && aiConsent ? 'Demander à l’IA' : 'Chercher dans les fiches'}</button>
                 </form>
             </section>
             {loadedProfile === uid && <details ref={coachCaptureDetails} className="lh-panel p-4">

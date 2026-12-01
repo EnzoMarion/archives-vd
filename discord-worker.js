@@ -1,4 +1,6 @@
 // Cloudflare Worker: configure secrets in the Worker dashboard, never in Vite.
+import { handleCoach } from './coach-worker.js';
+
 const guildId = '1467507513816518741';
 const memberRoleId = '1467508539017924649';
 const discordClientId = '1572935442855108730';
@@ -52,6 +54,7 @@ async function makeFirebaseToken(env, user) {
 export default { async fetch(request, env) {
   const url = new URL(request.url);
   const origins = allowedOrigins(env);
+  if (url.pathname === '/coach') return handleCoach(request, env, origins);
   const [defaultOrigin] = origins;
   const callback = `${url.origin}/callback`;
   if (!defaultOrigin || !env.DISCORD_CLIENT_SECRET || !env.FIREBASE_SERVICE_ACCOUNT_EMAIL || !env.FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY) return new Response('Configuration manquante', { status: 503 });

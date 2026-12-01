@@ -1,0 +1,15 @@
+{
+    "name": "archives-vd-discord-auth",
+    "main": "discord-worker.js",
+    "compatibility_date": "2026-11-30",
+    "workers_dev": true,
+    "keep_vars": true,
+    "ai": { "binding": "AI" },
+    "ratelimits": [
+        {
+            "name": "COACH_LIMIT",
+            "namespace_id": "1467507513",
+            "simple": { "limit": 6, "period": 60 }
+        }
+    ]
+}
