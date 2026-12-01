@@ -46,8 +46,20 @@ export const DISCORD_SOURCES = [
     { id: '1340999685841748039', name: 'Slayer Legends FR', label: 'Communauté S1 · comparaison', comparison: true },
 ];
 
+export const GUIDE_PUBLICATIONS = [
+    { id: 'gear2', name: 'GEAR2', label: 'Notes officielles de GEAR2', type: 'official' },
+    { id: 'viltho', name: 'Viltho', label: 'Données et mesures communautaires', type: 'community' },
+    { id: 'gori', name: 'ゴリなっぴ', label: 'Retour de joueur', type: 'opinion' },
+];
+
 export function guideSource(guide) {
+    if (guide.publicationId) return GUIDE_PUBLICATIONS.find(({ id }) => id === guide.publicationId);
     return DISCORD_SOURCES.find((source) => guide.serverId ? guide.serverId === source.id : guide.server === source.name);
+}
+
+export function withSystemGuides(discordGuides, systemGuides) {
+    return [...new Map([...discordGuides.filter((guide) => !guide.publicationId && guideSource(guide)), ...systemGuides]
+        .map((guide) => [guide.id, guide])).values()];
 }
 
 export function compareGuideSources(a, b) {

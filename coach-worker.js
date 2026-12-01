@@ -1,4 +1,5 @@
-import { guideSource, normalizeGuideText } from './src/data/coachGuides.js';
+import { guideSource, normalizeGuideText, withSystemGuides } from './src/data/coachGuides.js';
+import { systemGuides } from './src/data/coachSystemGuides.js';
 import { coachHistoryAnswerLimit, coachHistoryLimit, coachQuestionLimit, selectCoachContext } from './src/data/coachConversation.js';
 
 const projectId = 'archives-vd-loghorizon';
@@ -117,7 +118,7 @@ export async function handleCoach(request, env, origins) {
     const send = (payload, status = 200) => Response.json(payload, { status, headers });
     const available = env.COACH_AI_ENABLED === 'true' && Boolean(env.AI?.run && env.COACH_LIMIT?.limit);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
-    if (request.method === 'GET') return send({ available, conversation: available ? 2 : 0 });
+    if (request.method === 'GET') return send({ available, conversation: available ? 3 : 0 });
     if (request.method !== 'POST') return send({ error: 'method' }, 405);
     if (!available) return send({ error: 'unavailable' }, 503);
     const token = request.headers.get('Authorization')?.match(/^Bearer ([A-Za-z0-9._-]{1,8192})$/)?.[1];
@@ -141,7 +142,7 @@ export async function handleCoach(request, env, origins) {
             return send({ answer: 'Avec plaisir ! Si tu testes le conseil, dis-moi ce qui a changé et on ajustera la suite.', sourceIds: [] });
         }
         stage = 'guides';
-        const guides = await publishedGuides(token);
+        const guides = withSystemGuides(await publishedGuides(token), systemGuides);
         const sources = selectCoachContext(guides, input.question, input.history, input);
         if (!sources.length) {
             return send({ answer: 'Je n’ai pas de fiche assez précise pour ce point. Dis-moi l’objectif ou le nom du contenu dans le jeu, et où tu bloques.', sourceIds: [] });
@@ -155,8 +156,8 @@ export async function handleCoach(request, env, origins) {
                     fiches: sources.map((guide, index) => ({
                     numero: index + 1,
                     titre: snippet(guide.title, 150),
-                    serveur: guide.server,
-                    statut: guide.sourceType,
+                    origine: guideSource(guide)?.name,
+                    statut: guideSource(guide)?.type || guide.sourceType,
                     date: guide.date,
                     auteur: snippet(guide.author, 80),
                     salon: snippet(guide.channel, 100),
@@ -165,6 +166,7 @@ export async function handleCoach(request, env, origins) {
                     promotion: snippet(guide.promotion, 100),
                     prerequis: snippet(guide.prerequisites, 500),
                     exceptions: snippet(guide.exceptions, 650),
+                    recoupement: snippet(guide.corroboration, 400),
                     cout: snippet(guide.cost, 200),
                     prochainePromotion: snippet(guide.nextPromotion, 100),
                     etape: snippet(guide.recommendedStage, 100),

@@ -11,22 +11,22 @@ const currencies = [
 
 // These mechanics need a dedicated source. A passing mention in another guide is insufficient.
 const specialisedTopics = [
-    [/\b(?:atk|degats? critiques?|statistiques? de combat)\b.*\b(?:or|gold)\b|\b(?:or|gold)\b.*\b(?:atk|degats? critiques?|statistiques?)\b/u, /\b(?:statistiques? de combat|or et statistiques|combat stats)\b/u],
+    [/\b(?:atk|attaque|pv|degats? critiques?|statistiques? de combat|death strike|frappe mortelle)\b.*\b(?:or|gold)\b|\b(?:or|gold)\b.*\b(?:atk|attaque|pv|degats? critiques?|statistiques?|death strike|frappe mortelle)\b/u, /\b(?:statistiques? de combat|or et statistiques|combat stats)\b/u],
     [/\b(?:points? de croissance|growth points?)\b/u, /\b(?:points? de croissance|growth points?)\b/u],
     [/\b(?:journal (?:d['’ ]?)?entrainement|surpoints?|training diary)\b/u, /\b(?:journal (?:d['’ ]?)?entrainement|surpoints?|training diary)\b/u],
     [/\b(?:des? (?:et|pour les) options? de promotion|options? de promotion|promotion options)\b/u, /\b(?:options? de promotion|promotion options)\b/u],
     [/\b(?:pouvoir latent|latent power)\b/u, /\b(?:pouvoir latent|latent power)\b/u],
     [/\b(?:resonance|heritage)\b.*\b(?:orbe noire|black orb)\b|\b(?:orbe noire|black orb)\b.*\b(?:resonance|heritage)\b/u, /\b(?:orbe noire|black orb)\b.*\b(?:resonance|heritage)\b|\b(?:resonance|heritage)\b.*\b(?:orbe noire|black orb)\b/u],
-    [/\b(?:equipement des? compagnons?|compagnons?.*equipements?)\b/u, /\b(?:equipement des? compagnons?|companion equipment)\b/u],
-    [/\b(?:specialisation des? competences?|skill specialization)\b/u, /\b(?:specialisation des? competences?|skill specialization)\b/u],
+    [/\b(?:equipement d(?:es?|['’])\s*(?:un\s+)?compagnons?|compagnons?.*equipements?|companion equipment|lien d['’]amitie)\b/u, /\b(?:equipement des? compagnons?|companion equipment)\b/u],
+    [/\b(?:specialisation (?:des? )?competences?|skill specialization|maitrise (?:des? )?competences?|skill mastery)\b/u, /\b(?:specialisation des? competences?|skill specialization)\b/u],
     [/\bbetes?\b.*\b(?:eveil\w*|anciens?)\b|\b(?:eveil\w*|anciens?)\b.*\bbetes?\b/u, /\bbetes?\b.*\b(?:eveil\w*|anciens?)\b|\b(?:eveil\w*|anciens?)\b.*\bbetes?\b/u],
-    [/\b(?:fissure dimensionnelle|spacetime (?:rift|fracture)|fragment de l.espace-temps)\b/u, /\b(?:fissure dimensionnelle|spacetime (?:rift|fracture)|fragment de l.espace-temps)\b/u],
-    [/\b(?:foret cyclique|foret de la circulation|cyclic forest)\b/u, /\b(?:foret cyclique|foret de la circulation|cyclic forest)\b/u],
-    [/\b(?:mine|grotte d.entrainement|training cave)\b/u, /\b(?:mine|grotte d.entrainement|training cave)\b/u],
+    [/\b(?:fissure dimensionnelle|spacetime (?:rift|fracture)|dimensional rift|fragment de l.espace-temps)\b/u, /\b(?:fissure dimensionnelle|spacetime (?:rift|fracture)|fragment de l.espace-temps)\b/u],
+    [/\b(?:foret cyclique|foret de (?:la )?circulation|(?:cyclic forest|forest of circulation))\b/u, /\b(?:foret cyclique|foret de la circulation|cyclic forest)\b/u],
+    [/\b(?:mines?|grotte d.entrainement|training cave)\b/u, /\b(?:mine|grotte d.entrainement|training cave)\b/u],
     [/\b(?:vallee du dragon|bete divine|dragon valley)\b/u, /\b(?:vallee du dragon|bete divine|dragon valley)\b/u],
     [/\b(?:astrologi(?:e|que)s?|astrology)\b/u, /\b(?:astrologi(?:e|que)s?|astrology)\b/u],
-    [/\b(?:noeud|nœud)\b.*\bconstellations?\b/u, /\bconstellations?\b/u],
-    [/\b(?:boutique|shop)\b.*\b(?:evenement|event)\b/u, /\b(?:boutique|shop)\b.*\b(?:evenement|event)\b|\b(?:evenement|event)\b.*\b(?:boutique|shop)\b/u],
+    [/\b(?:noeuds?|nœuds?|signes?|etoiles?|remplir|completer)\b.*\bconstellations?\b|\bconstellation de lumiere\b/u, /\bconstellations?\b/u],
+    [/\b(?:boutique|shop)\b.*\b(?:evenement|event)\b|\b(?:evenement|event)\b.*\b(?:boutique|shop)\b/u, /\b(?:boutique|shop)\b.*\b(?:evenement|event)\b|\b(?:evenement|event)\b.*\b(?:boutique|shop)\b/u],
 ];
 
 const promotionQuestion = /\b(?:repere|tenter|reussir|promotion|comment passer|pour passer)\b/u;
@@ -53,10 +53,11 @@ export function selectCoachContext(guides, question, history = [], profile = {})
         return target && promotionText.includes(` ${target} `);
     }) : [];
     const askForNewPromotion = /\b(?:reussir|tenter|passer)\s+(?:la\s+)?(?:promotion\s+)(?:[a-z]+\s+){0,3}[a-z]+[\s?.!]*$/u.test(text);
-    const requiredTopics = specialisedTopics.filter(([pattern]) => pattern.test(text));
+    const explicitTopics = specialisedTopics.filter(([pattern]) => pattern.test(text));
+    const requiredTopics = explicitTopics.length ? explicitTopics : specialisedTopics.filter(([pattern]) => pattern.test(normalizeGuideText(context)));
     const topicGuides = requiredTopics.length ? eligible.filter((guide) =>
         requiredTopics.some(([, pattern]) => pattern.test(normalizeGuideText([guide.title, guide.tags].join(' '))))) : eligible;
-    const scope = categories.length ? topicGuides.filter((guide) => categories.includes(guide.category)) :
+    const scope = explicitTopics.length ? topicGuides : categories.length ? topicGuides.filter((guide) => categories.includes(guide.category)) :
         promotionTargets.length ? eligible.filter((guide) => promotionTargets.some((target) =>
             target.nextPromotion === guide.nextPromotion || (target.promotion && target.promotion === guide.promotion))) :
             askForNewPromotion ? [] : topicGuides;

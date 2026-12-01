@@ -13,7 +13,7 @@ test('requires a permitted origin and authentication for coach requests', async 
     const request = (method, from) => new Request(workerUrl, { method, headers: { Origin: from } });
     assert.equal((await handleCoach(request('OPTIONS', 'https://unrelated.example'), env, allowed)).status, 403);
     assert.equal((await handleCoach(request('OPTIONS', origin), env, allowed)).status, 204);
-    assert.deepEqual(await (await handleCoach(request('GET', origin), env, allowed)).json(), { available: true, conversation: 2 });
+    assert.deepEqual(await (await handleCoach(request('GET', origin), env, allowed)).json(), { available: true, conversation: 3 });
     assert.equal((await handleCoach(request('POST', origin), env, allowed)).status, 401);
 });
 
@@ -59,9 +59,13 @@ test('authenticates, scopes the evidence and declines unsupported topics before 
     }), env, allowed);
 
     assert.equal((await post({ question: 'Où mettre mes diamants ?', consent: false })).status, 400);
-    const gap = await (await post({ question: 'Quelle spécialisation de compétence pour le boss ?', consent: true })).json();
+    const gap = await (await post({ question: 'Quel build pour réussir la promotion Sardonyx ?', consent: true })).json();
     assert.deepEqual(gap.sourceIds, []);
     assert.equal(prompt, undefined);
+    const specialization = await (await post({ question: 'Quelle spécialisation de compétence pour le boss ?', consent: true })).json();
+    assert.deepEqual(specialization.sourceIds, ['system-skill-specialization']);
+    assert.equal(prompt.fiches[0].origine, 'Viltho');
+    assert.equal(prompt.fiches[0].statut, 'community');
 
     const history = [
         { question: 'Je suis Nox Sombre, où mettre mes diamants pour Terra ?', answer: 'Commence par vérifier ta classe.', sourceIds: ['diamants'] },

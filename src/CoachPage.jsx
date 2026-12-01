@@ -6,7 +6,8 @@ import {
     serverTimestamp, setDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { BookOpen, Bot, ChevronDown, CircleHelp, ImagePlus, LockKeyhole, Plus, Save, ShieldCheck, Trash2, UserRound, X } from 'lucide-react';
-import { compareGuideSources, DISCORD_SOURCES, guideSource, matchesPromotion } from './data/coachGuides.js';
+import { compareGuideSources, DISCORD_SOURCES, GUIDE_PUBLICATIONS, guideSource, matchesPromotion, withSystemGuides } from './data/coachGuides.js';
+import { systemGuides } from './data/coachSystemGuides.js';
 import { coachHistoryAnswerLimit, coachHistoryLimit, coachQuestionLimit, selectCoachContext } from './data/coachConversation.js';
 import { inventoryFields, profileLabels } from './data/profileCapture.js';
 import { playerProgressRef, progressFields, sharedProgressRef, updatePlayerProgress } from './data/progressSharing.js';
@@ -31,19 +32,20 @@ const ADMIN_EMAIL = (import.meta.env.VITE_ADMIN_EMAIL || '').trim().toLowerCase(
 const coachEndpoint = import.meta.env.VITE_DISCORD_AUTH_URL
     ? `${import.meta.env.VITE_DISCORD_AUTH_URL.replace(/\/+$/, '')}/coach`
     : '';
-const categories = ['Promotions / étapes', 'Diamants', 'Émeraudes', 'Équipement', 'Compétences', 'Esprits', 'Âmes', 'Armes', 'Événements'];
+const categories = ['Promotions / étapes', 'Progression', 'Diamants', 'Émeraudes', 'Équipement', 'Compétences', 'Esprits', 'Âmes', 'Armes', 'Compagnons', 'Donjons', 'Événements'];
 const serverOptions = DISCORD_SOURCES.map(({ name }) => name);
 
 const blankProgress = Object.fromEntries(progressFields.map((field) => [field, '']));
 
-function SourceBadge({ type }) {
+function SourceBadge({ type, publication }) {
     const labels = { official: 'Officiel du jeu', community: 'Guide communautaire', opinion: 'Avis individuel' };
     const styles = {
         official: 'border-violet-400/30 bg-violet-400/10 text-accent-ink',
         community: 'border-violet-400/30 bg-violet-400/10 text-accent-ink',
         opinion: 'border-amber-400/30 bg-amber-400/10 text-warn-ink',
     };
-    return <span className={`rounded-full border px-2.5 py-1 text-[10px] font-bold ${styles[type] || styles.opinion}`}>{labels[type] || labels.opinion}</span>;
+    const label = publication && type === 'official' ? 'Source officielle' : labels[type] || labels.opinion;
+    return <span className={`rounded-full border px-2.5 py-1 text-[10px] font-bold ${styles[type] || styles.opinion}`}>{label}</span>;
 }
 
 function AdviceCard({ guide, conflicts, stage }) {
@@ -54,7 +56,7 @@ function AdviceCard({ guide, conflicts, stage }) {
     const stale = guide.date && Date.parse(guide.date) < staleBefore;
     return <article className="rounded-xl border border-slate-700 bg-slate-950/70 p-4 text-sm text-fg">
         <div className="flex flex-wrap items-center gap-2">
-            <SourceBadge type={guide.sourceType} />
+            <SourceBadge type={source?.type || guide.sourceType} publication={Boolean(guide.publicationId)} />
             {source && <span className={source.comparison ? 'text-xs text-warn-ink' : 'text-xs text-accent-ink'}>{source.label}</span>}
         </div>
         <h3 className="mt-2 font-bold text-fg">{guide.title}</h3>
@@ -68,9 +70,10 @@ function AdviceCard({ guide, conflicts, stage }) {
         {guide.onFailure && <p>En cas d’échec : {guide.onFailure}</p>}
         {guide.exceptions && <p className="mt-2 text-muted">{guide.exceptions}</p>}
         {conflicts.get(guide.conflictGroup) > 1 && <p className="mt-2 text-warn-ink">Les sources divergent sur ce sujet. Compare les fiches associées.</p>}
-        <p className="mt-3 text-xs text-muted">{[guide.server, guide.channel, guide.author, guide.date || 'Date non renseignée'].filter(Boolean).join(' · ')}</p>
+        <p className="mt-3 text-xs text-muted">{[source?.name, guide.channel, guide.author, guide.date || 'Date non renseignée'].filter(Boolean).join(' · ')}</p>
         {guide.role && <p className="text-xs text-muted">Rôle affiché : {guide.role}</p>}
         {guide.reference && <p className="break-words text-xs text-muted">Messages : {guide.reference}</p>}
+        {guide.corroboration && <p className="mt-1 break-words text-xs text-muted">{guide.corroboration}</p>}
         {stale && <p className="text-xs text-warn-ink">Source ancienne, à revérifier sur la version actuelle.</p>}
     </article>;
 }
@@ -191,7 +194,7 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         }, (error) => console.error('Guides indisponibles:', error));
     }, [isAdmin, discordClaims]);
 
-    const allGuides = useMemo(() => knowledge.filter(guideSource), [knowledge]);
+    const allGuides = useMemo(() => withSystemGuides(knowledge, systemGuides), [knowledge]);
     const visibleKnowledge = useMemo(() => allGuides.filter((item) =>
         (isAdmin || item.status === 'published') &&
         (filter === 'Toutes' || item.category === filter) &&
@@ -320,7 +323,19 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
         }));
         const useAi = aiAvailable && aiConsent;
         const searchProfile = useAi && !aiUseProgress ? {} : progress;
-        const hits = selectCoachContext(allGuides, currentQuestion, useAi ? history : [], searchProfile);
+        const hits = selectCoachContext(allGuides, currentQuestion, history, searchProfile);
+        const systemGuide = hits[0]?.publicationId ? hits[0] : null;
+        const replyFromGuide = () => {
+            const answer = `${systemGuide.advice} [1]${systemGuide.exceptions ? `\n\n${systemGuide.exceptions} [1]` : ''}`;
+            setAiTurns((turns) => [...turns, { question: currentQuestion, answer, sources: [systemGuide] }]);
+            setAnswerGuides([]);
+            setQuestion('');
+            setMessage('');
+        };
+        if (systemGuide && (!useAi || aiVersion < 3)) {
+            replyFromGuide();
+            return;
+        }
         setAnswerGuides(hits);
         const localStatus = hits.length ? 'Fiches pertinentes pour ta question' : 'Aucune fiche sourcée trouvée pour cette question.';
         setMessage(localStatus);
@@ -345,7 +360,8 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
                 }),
             });
             if (response.status === 429) {
-                setMessage('Limite d’utilisation de l’IA atteinte. Les fiches restent accessibles ci-dessous.');
+                if (systemGuide) replyFromGuide();
+                else setMessage('Limite d’utilisation de l’IA atteinte. Les fiches restent accessibles ci-dessous.');
                 return;
             }
             if (response.status === 401 || response.status === 403) {
@@ -355,6 +371,10 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
             if (!response.ok) throw new Error('Coach indisponible');
             const result = await response.json();
             if (controller.signal.aborted) return;
+            if (systemGuide && (!result.answer || !result.sourceIds?.length)) {
+                replyFromGuide();
+                return;
+            }
             if (!result.answer) {
                 setMessage(hits.length ? 'Le coach n’a pas formulé de réponse sourcée. Voici les fiches trouvées.' : localStatus);
                 return;
@@ -364,7 +384,10 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
             setAnswerGuides([]);
             setQuestion('');
         } catch {
-            if (!controller.signal.aborted) setMessage('L’IA est momentanément indisponible. ' + localStatus);
+            if (!controller.signal.aborted) {
+                if (systemGuide) replyFromGuide();
+                else setMessage('L’IA est momentanément indisponible. ' + localStatus);
+            }
         } finally {
             if (aiRequest.current === controller) {
                 aiRequest.current = null;
@@ -453,10 +476,11 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
 
         {section === 'resources' && <div>
             <label className="mb-4 grid max-w-sm gap-1 text-xs text-fg">
-                Serveur Discord
+                Source
                 <select value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)} className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-fg">
-                    <option value="">Tous les serveurs</option>
-                    {DISCORD_SOURCES.map((source) => <option key={source.id} value={source.id}>{source.label}</option>)}
+                    <option value="">Toutes les sources</option>
+                    <optgroup label="Discord">{DISCORD_SOURCES.map((source) => <option key={source.id} value={source.id}>{source.label}</option>)}</optgroup>
+                    <optgroup label="Publications">{GUIDE_PUBLICATIONS.map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}</optgroup>
                 </select>
             </label>
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-black text-fg">Base de connaissances</h2><p className="mt-1 text-xs text-muted">{visibleKnowledge.length} fiche(s) {isAdmin ? '· brouillons administrateur visibles' : 'publiques'}</p></div>{isAdmin && <button onClick={() => setEditing(true)} className="inline-flex items-center gap-2 rounded-xl bg-accent-fill px-4 py-2.5 text-xs font-black text-fg"><Plus size={15} />Ajouter une fiche</button>}</div>
@@ -465,7 +489,7 @@ export default function CoachPage({ user, isAdmin, onUserChange, discordAuthErro
             {isAdmin && <label className="mb-4 inline-block cursor-pointer rounded-xl border border-slate-700 px-4 py-2 text-xs text-fg">Importer les fiches Discord (JSON)<input type="file" accept=".json,application/json" onChange={importGuides} disabled={busy} className="sr-only" /></label>}
             {visibleKnowledge.length ? <div className="grid gap-4 md:grid-cols-2">{visibleKnowledge.map((guide) => <div key={guide.id}>
                 <AdviceCard guide={guide} conflicts={conflicts} stage={progress.stage} />
-                {isAdmin && <div className="flex justify-between px-2 py-2 text-xs text-muted">
+                {isAdmin && !guide.publicationId && <div className="flex justify-between px-2 py-2 text-xs text-muted">
                     <span>{guide.status === 'draft' ? 'Brouillon' : 'Publié'}</span>
                     <button onClick={() => removeGuide(guide)} className="inline-flex items-center gap-1 text-rose-ink"><Trash2 size={12} />Supprimer</button>
                 </div>}
