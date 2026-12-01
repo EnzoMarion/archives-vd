@@ -87,4 +87,7 @@ test('authenticates, scopes the evidence and declines unsupported topics before 
     assert.equal(badCitation.sourceIds[0], 'abysses');
     completion = 'Un conseil sourcé [1].\n\nUne autre affirmation sans source.';
     assert.equal((await (await post({ question: 'Comment gérer le chronomètre à Abysses Bleues ?', consent: true })).json()).answer, '');
+    completion = 'Ramasse la conque après chaque vague [1].\n\nQUESTION: Tu meurs avant la fin ?';
+    const withFollowUp = await (await post({ question: 'Comment gérer le chronomètre à Abysses Bleues ?', consent: true })).json();
+    assert.equal(withFollowUp.answer, 'Ramasse la conque après chaque vague [1].\n\nTu meurs avant la fin ?');
 });

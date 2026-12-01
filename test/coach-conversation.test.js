@@ -108,6 +108,9 @@ test('keeps the original guild route and an independent comparison for the same 
     const reply = buildGuideReply(question, hits, { promotion: 'Or' });
     assert.match(reply.answer, /160.*\[1\]/);
     assert.match(reply.answer, /145.*\[2\]/);
+    const history = [{ question, sourceIds: hits.map(({ id }) => id) }];
+    const followUp = selectCoachContext(catalog, 'Et si je meurs avant la fin ?', history, { promotion: 'Or' });
+    assert.deepEqual(followUp.map(({ id }) => id), ['mithril', 'system-gold-stats', 'system-mithril-comparison']);
     for (const [question, id] of [
         ['Rave stocke combien de secondes ?', 'system-rave-window'],
         ['Je veux farmer les cubes. Vagues de 4 ou 18 ?', 'system-farm-wave-size'],

@@ -36,6 +36,7 @@ const specialisedTopics = [
 const promotionQuestion = /\b(?:repere|tenter|reussir|promotion|comment passer|pour passer)\b/u;
 const nextPromotionQuestion = /\b(?:prochaines?|suivantes?) (?:promos?|promotions?)\b|\b(?:promo|promotion) suivante\b/u;
 const failedAttemptQuestion = /^(?:et\s+)?(?:si j['’]?(?:echoue|ai echoue)|si je (?:rate|perds|meurs)|j['’]ai (?:echoue|rate)|que faire si je (?:rate|perds|meurs))[\s!.?]*$/u;
+const fightProblem = /\b(?:je meurs|je me fais tuer|je manque de (?:pv|vie|survie|degats|temps)|le chronometre|je tiens jusqu.a la fin)\b/u;
 const generalProgressQuestion = /^(?:(?:avec mon profil|a mon (?:etape|niveau)),?\s*)?(?:je (?:fais|monte|ameliore|priorise) quoi|quoi (?:faire|monter|ameliorer|prioriser)|qu.est.ce que je (?:monte|fais|dois faire|dois monter)|que dois-je (?:faire|monter|ameliorer)|comment (?:avancer|progresser)|par quoi (?:commencer|je commence))(?:(?:\s|[,.;!?])+(?:maintenant|en premier|en priorite|avec mon profil|a mon (?:etape|niveau)|pour avancer|pour progresser))*[\s?.!]*$/u;
 
 const isGeneralProgress = (text) => generalProgressQuestion.test(text);
@@ -79,6 +80,14 @@ export function selectCoachContext(guides, question, history = [], profile = {})
     }) : [];
     const askForNewPromotion = /\b(?:reussir|tenter|passer)\s+(?:la\s+)?(?:promotion\s+)(?:[a-z]+\s+){0,3}[a-z]+[\s?.!]*$/u.test(text);
     const explicitTopics = specialisedTopics.filter(([pattern]) => pattern.test(text));
+    if (followUp && fightProblem.test(text) && !promotionTargets.length && !directCurrencies.length && !explicitTopics.length) {
+        const previous = last?.sourceIds?.flatMap((id) => eligible.filter((guide) => guide.id === id && guide.nextPromotion))[0];
+        if (previous) {
+            const combat = eligible.find((guide) => guide.id !== previous.id && guide.onFailure && guide.promotion === previous.promotion);
+            const stats = eligible.find((guide) => guide.id === 'system-gold-stats');
+            return [previous, combat, stats, comparisonGuides(eligible, previous)[0]].filter(Boolean);
+        }
+    }
     const requiredTopics = explicitTopics.length ? explicitTopics : specialisedTopics.filter(([pattern]) => pattern.test(normalizeGuideText(context)));
     const topicGuides = requiredTopics.length ? eligible.filter((guide) =>
         requiredTopics.some(([, pattern]) => pattern.test(normalizeGuideText([guide.title, guide.tags].join(' '))))) : eligible;
